@@ -38,7 +38,27 @@ export default defineConfig({
           },
         ],
       ],
-      rehypePlugins: [rehypeCallouts, rehypeKatex],
+      rehypePlugins: [
+        [
+          rehypeCallouts,
+          {
+            // 仅覆盖重复的图标，保留 Obsidian 默认标题与现有配色。
+            // NOTE：铅笔，TIP：火焰，IMPORTANT：圆形感叹号，
+            // WARNING：三角感叹号，CAUTION：八边形感叹号。
+            callouts: {
+              important: {
+                indicator:
+                  '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>',
+              },
+              caution: {
+                indicator:
+                  '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86Z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>',
+              },
+            },
+          },
+        ],
+        rehypeKatex,
+      ],
     }),
     shikiConfig: {
       /*
