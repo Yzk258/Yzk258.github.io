@@ -1,397 +1,1832 @@
 ---
 /**
- * 三个调用公开接口的小卡片：GitHub Zen / 随机图片 / 随机用户。
- *
- * 特性（沿用此前实现的约定）：
- *   - 每张卡片首次接近视口才发请求，避免白等
- *   - 6 秒超时，失败走兜底文案，不让页面卡住
- *   - 连点用自增序号保护，只采用最后一次请求的结果
- *   - 断网时直接提示，不做无效请求
- *   - 整卡可键盘操作（Enter / Space），带 aria-label
+ * 首页「随便看看」交互游乐场：
+ *   - 25 颗受重力下落堆积的小球（5 颗功能球 + 20 颗陪衬小弹珠）
+ *   - 支持拖拽抛甩、点击空白处弹起、点击「抛起」重置重力冲量
+ *   - 点击带标签的功能球展开对应迷你窗口：
+ *     排序算法动画 / 数学曲线绘制 / 迷你终端 / 计算机格言 / 手气不错（真实站内文章）
  */
+import { getCollection } from "astro:content";
+import { getSortedPosts } from "@/utils/posts";
+import { slugify } from "@/utils/slug";
+
+const posts = getSortedPosts(await getCollection("posts")).map(post => ({
+  title: post.data.title,
+  description: post.data.description,
+  tags: post.data.tags.slice(0, 3),
+  href: `/posts/${slugify(post.id)}/`,
+}));
 ---
 
-<section class="api-grid mt-6" aria-label="第三方接口小卡片">
-  <!-- GitHub Zen -->
-  <div
-    class="api-card"
-    role="button"
-    tabindex="0"
-    data-api="zen"
-    aria-label="GitHub Zen，点击换一句"
-    title="点我换一句"
-  >
-    <p class="api-text" data-api-text>正在连接 GitHub…</p>
-    <p class="api-from" data-api-from-label>GitHub Zen</p>
-  </div>
-
-  <!-- 随机图片 -->
-  <div
-    class="api-card api-card--wide"
-    role="button"
-    tabindex="0"
-    data-api="photo"
-    aria-label="随机图片，点击换一张"
-    title="点我换一张图片"
-  >
-    <div class="api-frame">
-      <img
-        class="api-img"
-        data-api-img
-        alt=""
-        width="640"
-        height="420"
-        loading="lazy"
-        decoding="async"
-      />
-        <p class="api-placeholder" data-api-placeholder>正在找一张图片…</p>
+<section
+  class="orb-playground mt-6"
+  data-orb-playground
+  aria-label="重力小球交互游乐场"
+>
+  <div class="orb-stage-wrap">
+    <div class="orb-stage-header">
+      <span>~ / playground · gravity</span>
+      <button type="button" class="orb-pill" data-orb-shake>抛起 ↻</button>
     </div>
-    <p class="api-from" data-api-from-photo>Picsum · 随机图片</p>
+    <div class="orb-stage" data-orb-stage>
+      <canvas class="orb-canvas" data-orb-canvas></canvas>
+    </div>
   </div>
 
-  <!-- 随机用户 -->
+  <!-- 供键盘用户与读屏使用的快捷入口，视觉保持极简 -->
+  <div class="orb-quick-bar" aria-label="快捷打开小窗口">
+    <button type="button" class="orb-pill" data-orb-launch="sort">排序</button>
+    <button type="button" class="orb-pill" data-orb-launch="math">曲线</button>
+    <button type="button" class="orb-pill" data-orb-launch="term">终端</button>
+    <button type="button" class="orb-pill" data-orb-launch="fortune">格言</button>
+    <button type="button" class="orb-pill" data-orb-launch="post">文章</button>
+  </div>
+
+  <script
+    type="application/json"
+    data-orb-posts
+    set:html={JSON.stringify(posts)}
+  />
+
+  <!-- 展开的迷你窗口（初始化时挂载至 body 以避免层叠上下文遮挡） -->
   <div
-    class="api-card"
-    role="button"
-    tabindex="0"
-    data-api="user"
-    aria-label="随机用户，点击换一个"
-    title="点我换一个用户"
+    class="orb-modal-backdrop fixed"
+    data-orb-modal
+    role="dialog"
+    aria-modal="true"
+    aria-hidden="true"
+    aria-labelledby="orb-win-title"
   >
-    <p class="api-text" data-api-text>正在随机抽取用户…</p>
-    <p class="api-from" data-api-from-label>Random User</p>
+    <div class="orb-mini-window">
+      <div class="orb-win-titlebar">
+        <div class="orb-win-left">
+          <div class="orb-win-dots">
+            <button
+              type="button"
+              class="orb-win-dot is-close"
+              data-orb-close
+              title="关闭 (Esc)"
+              aria-label="关闭窗口"
+            ></button>
+            <span class="orb-win-dot" aria-hidden="true"></span>
+            <span class="orb-win-dot" aria-hidden="true"></span>
+          </div>
+          <span class="orb-win-title" id="orb-win-title" data-orb-win-title>
+            ~ / sort-viz
+          </span>
+        </div>
+        <div class="orb-win-tabs">
+          <button type="button" class="orb-pill" data-orb-open="sort">排序</button>
+          <button type="button" class="orb-pill" data-orb-open="math">曲线</button>
+          <button type="button" class="orb-pill" data-orb-open="term">终端</button>
+          <button type="button" class="orb-pill" data-orb-open="fortune">格言</button>
+          <button type="button" class="orb-pill" data-orb-open="post">文章</button>
+        </div>
+      </div>
+
+      <div class="orb-win-body">
+        <!-- 1. 排序动画 -->
+        <div class="orb-app-view" data-orb-view="sort">
+          <div class="orb-row-between">
+            <div class="orb-controls-row">
+              <button type="button" class="orb-pill is-active" data-sort-algo="quick">
+                快排
+              </button>
+              <button type="button" class="orb-pill" data-sort-algo="merge">
+                归并
+              </button>
+              <button type="button" class="orb-pill" data-sort-algo="heap">
+                堆排
+              </button>
+              <button type="button" class="orb-pill" data-sort-algo="shell">
+                希尔
+              </button>
+              <button type="button" class="orb-pill" data-sort-algo="insertion">
+                插入
+              </button>
+            </div>
+            <button type="button" class="orb-pill" data-sort-replay>
+              洗牌重播 ↻
+            </button>
+          </div>
+          <div class="orb-stage-box" data-sort-stage title="点击画布洗牌重播">
+            <canvas data-sort-canvas></canvas>
+          </div>
+          <div class="orb-row-between">
+            <strong data-sort-info>Quick Sort · O(n log n)</strong>
+            <span class="orb-muted orb-tabular" data-sort-stats>
+              cmp 0 · write 0
+            </span>
+          </div>
+        </div>
+
+        <!-- 2. 数学曲线 -->
+        <div class="orb-app-view" data-orb-view="math">
+          <div class="orb-row-between">
+            <div class="orb-controls-row">
+              <button type="button" class="orb-pill is-active" data-math-curve="0">
+                希尔伯特
+              </button>
+              <button type="button" class="orb-pill" data-math-curve="1">
+                洛伦兹
+              </button>
+              <button type="button" class="orb-pill" data-math-curve="2">
+                毛瑞尔玫瑰
+              </button>
+              <button type="button" class="orb-pill" data-math-curve="3">
+                利萨如
+              </button>
+              <button type="button" class="orb-pill" data-math-curve="4">
+                蝴蝶曲线
+              </button>
+            </div>
+            <button type="button" class="orb-pill" data-math-replay>
+              重绘 ↻
+            </button>
+          </div>
+          <div class="orb-stage-box" data-math-stage title="点击切换下一条曲线">
+            <canvas data-math-canvas></canvas>
+          </div>
+          <div class="orb-row-between">
+            <strong data-math-name></strong>
+            <span class="orb-muted" data-math-eq></span>
+          </div>
+        </div>
+
+        <!-- 3. 迷你终端 -->
+        <div class="orb-app-view" data-orb-view="term">
+          <div class="orb-term-output" data-term-output></div>
+          <div class="orb-controls-row">
+            <button type="button" class="orb-pill" data-term-cmd="help">help</button>
+            <button type="button" class="orb-pill" data-term-cmd="whoami">whoami</button>
+            <button type="button" class="orb-pill" data-term-cmd="ls posts">ls posts</button>
+            <button type="button" class="orb-pill" data-term-cmd="fortune">fortune</button>
+            <button type="button" class="orb-pill" data-term-cmd="theme">theme</button>
+            <button type="button" class="orb-pill" data-term-cmd="clear">clear</button>
+          </div>
+          <form class="orb-term-form" data-term-form>
+            <span class="orb-prompt">~ $</span>
+            <input
+              type="text"
+              data-term-input
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="输入命令，例如 help / ls posts"
+            />
+          </form>
+        </div>
+
+        <!-- 4. 计算机格言 -->
+        <div class="orb-app-view" data-orb-view="fortune">
+          <blockquote class="orb-big-quote">
+            <p data-fortune-text></p>
+            <footer data-fortune-author></footer>
+          </blockquote>
+          <div class="orb-row-between">
+            <span class="orb-muted">精选计算机与数学格言</span>
+            <button type="button" class="orb-pill" data-fortune-next>
+              换一句 ↻
+            </button>
+          </div>
+        </div>
+
+        <!-- 5. 手气不错 · 随机站内文章 -->
+        <div class="orb-app-view" data-orb-view="post">
+          <div class="orb-post-card">
+            <h3 data-rp-title></h3>
+            <p data-rp-desc></p>
+            <div class="orb-row-between">
+              <span class="orb-muted" data-rp-tags></span>
+              <a class="orb-post-link" data-rp-link href="/posts/">
+                前往阅读 →
+              </a>
+            </div>
+          </div>
+          <div class="orb-row-between">
+            <span class="orb-muted">从站内文章随机抽取</span>
+            <button type="button" class="orb-pill" data-rp-next>
+              再抽一篇 ↻
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 
-<style>
-  .api-grid {
-    display: grid;
-    gap: 1rem;
-    grid-template-columns: 1fr;
+<style is:global>
+  :root,
+  [data-theme="light"] {
+    --orb-c1: #8839ef;
+    --orb-c2: #209fb5;
+    --orb-c3: #40a02b;
+    --orb-c4: #df8e1d;
+    --orb-c5: #e64553;
+    --orb-backdrop: rgba(76, 79, 105, 0.28);
   }
 
-  @media (min-width: 640px) {
-    .api-grid {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-    }
-
-    .api-card--wide {
-      grid-column: span 2;
-      grid-row: span 2;
-    }
+  [data-theme="dark"] {
+    --orb-c1: #f38ba8;
+    --orb-c2: #89b4fa;
+    --orb-c3: #a6e3a1;
+    --orb-c4: #f9e2af;
+    --orb-c5: #cba6f7;
+    --orb-backdrop: rgba(17, 17, 27, 0.62);
   }
 
-  .api-card {
+  .orb-stage-wrap {
     position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
     border: 1px solid var(--border);
-    border-radius: 0.25rem;
-    padding: 1rem;
-    transition:
-      border-color 0.2s ease,
-      transform 0.2s ease;
+    border-radius: 0.5rem;
+    background: color-mix(in srgb, var(--muted) 42%, transparent);
+    overflow: hidden;
   }
 
-  .api-card:hover {
-    border-color: var(--accent);
-    transform: translateY(-2px);
-  }
-
-  .api-card:focus-visible {
-    outline: 2px dashed var(--accent);
-    outline-offset: 2px;
-  }
-
-  .api-text {
-    margin: 0;
-    flex: 1;
-    font-size: 0.95rem;
-    line-height: 1.7;
-    text-wrap: pretty;
-  }
-
-  .api-from {
-    margin: 0;
+  .orb-stage-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+    font-size: 0.75rem;
     color: var(--muted-foreground);
-    font-size: 0.8rem;
-    line-height: 1.5;
   }
 
-  /* 随机图片区域 */
-  .api-frame {
+  .orb-stage {
     position: relative;
-    flex: 1;
+    width: 100%;
+    height: 18rem;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .orb-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .orb-quick-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin-top: 0.75rem;
+  }
+
+  .orb-pill {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--foreground);
+    font-family: var(--font-app);
+    font-size: 0.76rem;
+    padding: 0.25rem 0.625rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition:
+      border-color 0.16s ease,
+      color 0.16s ease,
+      background-color 0.16s ease;
+  }
+
+  .orb-pill:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .orb-pill.is-active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-foreground);
+    font-weight: 600;
+  }
+
+  /* 展开的迷你窗口 */
+  .orb-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 8rem;
+    padding: 1rem;
+    background: var(--orb-backdrop);
+    backdrop-filter: blur(6px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+
+  .orb-modal-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .orb-mini-window {
+    width: min(640px, 100%);
+    max-height: min(84vh, 580px);
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: 0.65rem;
+    background: var(--background);
+    color: var(--foreground);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
     overflow: hidden;
-    border-radius: 0.25rem;
-    background: var(--muted);
+    transform: scale(0.95) translateY(8px);
+    transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.25, 1);
   }
 
-  .api-card--wide .api-frame {
-    min-height: 12rem;
+  .orb-modal-backdrop.is-open .orb-mini-window {
+    transform: scale(1) translateY(0);
   }
 
-  .api-img {
+  .orb-win-titlebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.625rem 0.875rem;
+    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--muted) 55%, var(--background));
+    flex-wrap: wrap;
+  }
+
+  .orb-win-left {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-width: 0;
+  }
+
+  .orb-win-dots {
+    display: flex;
+    gap: 0.375rem;
+  }
+
+  .orb-win-dot {
+    width: 0.625rem;
+    height: 0.625rem;
+    border-radius: 999px;
+    border: none;
+    padding: 0;
+    background: var(--border);
+  }
+
+  .orb-win-dot.is-close {
+    background: var(--accent);
+    cursor: pointer;
+  }
+
+  .orb-win-title {
+    font-size: 0.84rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .orb-win-tabs {
+    display: flex;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+  }
+
+  .orb-win-body {
+    padding: 1rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .orb-app-view {
     display: none;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .orb-app-view.is-active {
+    display: flex;
+  }
+
+  .orb-stage-box {
+    position: relative;
+    width: 100%;
+    height: 16rem;
+    border-radius: 0.35rem;
+    border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    background: color-mix(in srgb, var(--muted) 50%, transparent);
+    overflow: hidden;
+    cursor: pointer;
+  }
+
+  .orb-stage-box canvas {
+    display: block;
     width: 100%;
     height: 100%;
-    max-height: 18rem;
-    object-fit: cover;
   }
 
-  .api-img[data-loaded='true'] {
-    display: block;
+  .orb-row-between {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
   }
 
-  .api-img[data-loaded='true'] + .api-placeholder {
-    display: none;
+  .orb-controls-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
   }
 
-  .api-placeholder {
+  .orb-muted {
+    color: var(--muted-foreground);
+  }
+
+  .orb-tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .orb-term-output {
+    height: 13.5rem;
+    overflow-y: auto;
+    padding: 0.75rem;
+    border-radius: 0.35rem;
+    border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    background: color-mix(in srgb, var(--muted) 45%, var(--background));
+    font-size: 0.83rem;
+    line-height: 1.65;
+  }
+
+  .orb-term-line {
+    margin: 0 0 0.375rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .orb-term-line.is-cmd .orb-prompt {
+    color: var(--accent);
+  }
+
+  .orb-term-line.is-out {
+    color: var(--muted-foreground);
+  }
+
+  .orb-term-form {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border);
+    border-radius: 0.35rem;
+    font-size: 0.83rem;
+  }
+
+  .orb-term-form .orb-prompt {
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+
+  .orb-term-form input {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    color: var(--foreground);
+    font-family: var(--font-app);
+    font-size: 0.83rem;
+  }
+
+  .orb-big-quote {
     margin: 0;
-    padding: 1rem;
-    color: var(--muted-foreground);
-    font-size: 0.85rem;
-    text-align: center;
+    padding: 1.25rem 1.125rem;
+    border-left: 3px solid var(--accent);
+    background: color-mix(in srgb, var(--muted) 45%, transparent);
+    border-radius: 0 0.35rem 0.35rem 0;
   }
 
-  /* 加载中 / 失败的状态文字 */
-  .api-card[data-state='error'] .api-text,
-  .api-card[data-state='offline'] .api-text {
+  .orb-big-quote p {
+    margin: 0;
+    font-size: 1.02rem;
+    line-height: 1.75;
+  }
+
+  .orb-big-quote footer {
+    margin-top: 0.75rem;
+    font-size: 0.84rem;
     color: var(--muted-foreground);
+  }
+
+  .orb-post-card {
+    padding: 1.125rem;
+    border: 1px solid var(--border);
+    border-radius: 0.4rem;
+    background: color-mix(in srgb, var(--muted) 35%, transparent);
+  }
+
+  .orb-post-card h3 {
+    margin: 0 0 0.5rem;
+    font-size: 1.08rem;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .orb-post-card p {
+    margin: 0 0 0.85rem;
+    font-size: 0.9rem;
+    line-height: 1.7;
+    color: var(--muted-foreground);
+  }
+
+  .orb-post-link {
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+  }
+
+  .orb-post-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .api-card {
+    .orb-modal-backdrop,
+    .orb-mini-window,
+    .orb-pill {
       transition: none;
-    }
-
-    .api-card:hover {
-      transform: none;
     }
   }
 </style>
 
 <script>
-  type Kind = 'zen' | 'photo' | 'user';
+  type AppId = "sort" | "math" | "term" | "fortune" | "post";
+  type SortAlgo = "quick" | "merge" | "heap" | "shell" | "insertion";
+  type PostItem = {
+    title: string;
+    description: string;
+    tags: string[];
+    href: string;
+  };
+  type Orb = {
+    id: AppId | null;
+    title: string;
+    sub: string;
+    r: number;
+    token: string;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    hoverMix: number;
+  };
+  type SortOp =
+    | { type: "pivot"; i: number }
+    | { type: "cmp"; i: number; j: number }
+    | { type: "swap"; i: number; j: number; vi: number; vj: number }
+    | { type: "set"; i: number; v: number };
 
-  const TIMEOUT_MS = 6000;
-  const IMAGE_TIMEOUT_MS = 3500;
+  let activeCleanup: (() => void) | undefined;
 
-  /** 请求序号：连点时只采用最后一次的结果 */
-  const seqMap = new Map<Kind, number>();
+  const FORTUNES: ReadonlyArray<{ text: string; author: string }> = [
+    { text: "Wir müssen wissen, wir werden wissen.", author: "David Hilbert" },
+    {
+      text: "Premature optimization is the root of all evil.",
+      author: "Donald Knuth",
+    },
+    {
+      text: "Simplicity is prerequisite for reliability.",
+      author: "Edsger W. Dijkstra",
+    },
+    {
+      text: "Programs must be written for people to read, and only incidentally for machines to execute.",
+      author: "Harold Abelson · SICP",
+    },
+    { text: "Talk is cheap. Show me the code.", author: "Linus Torvalds" },
+    {
+      text: "All problems in computer science can be solved by another level of indirection.",
+      author: "David Wheeler",
+    },
+    {
+      text: "Information is the resolution of uncertainty.",
+      author: "Claude Shannon",
+    },
+    {
+      text: "Beware of bugs in the above code; I have only proved it correct, not tried it.",
+      author: "Donald Knuth",
+    },
+  ];
 
-  function nextSeq(kind: Kind): number {
-    const next = (seqMap.get(kind) ?? 0) + 1;
-    seqMap.set(kind, next);
-    return next;
-  }
-
-  function isCurrent(kind: Kind, seq: number): boolean {
-    return seqMap.get(kind) === seq;
-  }
-
-  /** 带超时的 fetch —— 超时后主动 abort，避免请求悬挂 */
-  async function fetchJson<T>(url: string): Promise<T> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-    try {
-      const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return (await res.json()) as T;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  async function fetchText(url: string): Promise<string> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-    try {
-      const res = await fetch(url, { signal: controller.signal });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return await res.text();
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  function setText(el: Element | null, text: string) {
-    if (el) el.textContent = text;
-  }
-
-  /** 一律用 textContent 写入，天然免疫 HTML 注入 */
-  async function loadZen(card: HTMLElement, seq: number) {
-    const textEl = card.querySelector<HTMLElement>('[data-api-text]');
-    const fromEl = card.querySelector<HTMLElement>('[data-api-from-label]');
-    if (!textEl || !fromEl) return;
-
-    if (!navigator.onLine) {
-      card.dataset.state = 'offline';
-      setText(textEl, '离线状态下用不了，联网后再点。');
-      return;
-    }
-
-    card.dataset.state = 'loading';
-    try {
-      const data = await fetchText('https://api.github.com/zen');
-      if (!isCurrent('zen', seq)) return;
-      card.dataset.state = 'ready';
-      setText(textEl, `「${data}」`);
-      setText(fromEl, '—— GitHub Zen');
-    } catch {
-      if (!isCurrent('zen', seq)) return;
-      card.dataset.state = 'error';
-      setText(textEl, 'GitHub 暂时没有回应，点一下重试。');
-    }
-  }
-
-  async function loadPhoto(card: HTMLElement, seq: number) {
-    const img = card.querySelector<HTMLImageElement>('[data-api-img]');
-    const placeholder = card.querySelector<HTMLElement>('[data-api-placeholder]');
-    const fromEl = card.querySelector<HTMLElement>('[data-api-from-photo]');
-    if (!img || !placeholder) return;
-
-    if (!navigator.onLine) {
-      card.dataset.state = 'offline';
-      setText(placeholder, '离线状态下加载不了图片，联网后再点。');
-      return;
-    }
-
-    card.dataset.state = 'loading';
-      setText(placeholder, '正在找一张图片…');
-    try {
-      const imageId = 200 + Math.floor(Math.random() * 80);
-      const imageUrls = [
-        `https://picsum.photos/id/${imageId}/640/420`,
-        `https://picsum.photos/seed/${imageId}-${Date.now()}/640/420`,
-      ];
-
-      // 首次连接较慢时自动换一种 Picsum 地址重试，不要求用户再次点击。
-      let loaded = false;
-      for (const imageUrl of imageUrls) {
-        try {
-          await new Promise<void>((resolve, reject) => {
-            const timeout = window.setTimeout(() => reject(new Error('image timeout')), IMAGE_TIMEOUT_MS);
-            img.onload = () => {
-              window.clearTimeout(timeout);
-              resolve();
-            };
-            img.onerror = () => {
-              window.clearTimeout(timeout);
-              reject(new Error('image failed'));
-            };
-            img.src = imageUrl;
-          });
-          loaded = true;
-          break;
-        } catch {
-          // 尝试下一个地址
-        }
-      }
-      if (!loaded) throw new Error('image unavailable');
-      if (!isCurrent('photo', seq)) return;
-
-      card.dataset.state = 'ready';
-      img.dataset.loaded = 'true';
-      setText(fromEl, 'Picsum · 随机图片');
-    } catch {
-      if (!isCurrent('photo', seq)) return;
-      card.dataset.state = 'error';
-      // 外部图片服务不可用时，至少显示站点自己的本地备用图。
-      img.onerror = null;
-      img.src = '/default-og.jpg';
-      img.dataset.loaded = 'true';
-      setText(fromEl, '本站备用图');
-    }
-  }
-
-  async function loadUser(card: HTMLElement, seq: number) {
-    const textEl = card.querySelector<HTMLElement>('[data-api-text]');
-    const fromEl = card.querySelector<HTMLElement>('[data-api-from-label]');
-    if (!textEl || !fromEl) return;
-
-    if (!navigator.onLine) {
-      card.dataset.state = 'offline';
-      setText(textEl, '离线状态下抽不了用户，联网后再点。');
-      return;
-    }
-
-    card.dataset.state = 'loading';
-    try {
-      const data = await fetchJson<{ results: Array<{ name: { first: string; last: string }; location: { country: string } }> }>(
-        'https://randomuser.me/api/?inc=name,location&noinfo'
-      );
-      if (!isCurrent('user', seq)) return;
-      card.dataset.state = 'ready';
-      const user = data.results?.[0];
-      if (!user) throw new Error('empty payload');
-      setText(textEl, `${user.name.first} ${user.name.last}`);
-      setText(fromEl, `Random User · ${user.location.country}`);
-    } catch {
-      if (!isCurrent('user', seq)) return;
-      card.dataset.state = 'error';
-      setText(textEl, '随机用户接口暂时离线，点一下重试。');
-    }
-  }
-
-  const loaders: Record<
-    Kind,
-    (card: HTMLElement, seq: number) => Promise<void>
-  > = {
-    zen: loadZen,
-    photo: loadPhoto,
-    user: loadUser,
+  const APP_TITLES: Record<AppId, string> = {
+    sort: "~ / sort-viz · 排序算法动画",
+    math: "~ / math-sketch · 数学曲线绘制",
+    term: "~ / yzk@tsinghua · 迷你终端",
+    fortune: "$ fortune · 计算机格言",
+    post: "~ / lucky · 手气不错",
   };
 
-  function refresh(card: HTMLElement) {
-    const kind = card.dataset.api as Kind | undefined;
-    if (!kind || !loaders[kind]) return;
-    void loaders[kind](card, nextSeq(kind));
+  function cssVar(name: string): string {
+    return getComputedStyle(document.documentElement)
+      .getPropertyValue(name)
+      .trim();
   }
 
-  function initCard(card: HTMLElement) {
-    // 启用客户端路由后 astro:after-swap 会再次触发，避免重复绑定监听
-    if (card.dataset.bound === 'true') return;
-    card.dataset.bound = 'true';
-    card.addEventListener('click', () => refresh(card));
-    card.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        refresh(card);
-      }
-    });
-  }
-
-  function init() {
-    const cards = document.querySelectorAll<HTMLElement>('[data-api]');
-    if (cards.length === 0) return;
-
-    cards.forEach(initCard);
-
-    // 真正进入视口时才发首次请求（首屏可见的话会立即触发）
-    if ('IntersectionObserver' in window) {
-      const observer = new IntersectionObserver(
-        entries => {
-          for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            refresh(entry.target as HTMLElement);
-            observer.unobserve(entry.target);
-          }
-        },
-        { rootMargin: '0px' }
-      );
-      cards.forEach(card => observer.observe(card));
-    } else {
-      cards.forEach(card => refresh(card));
+  function hexToRgb(
+    hex: string,
+    fallback: [number, number, number] = [205, 214, 244]
+  ): [number, number, number] {
+    const c = hex.trim().replace(/^#/, "");
+    if (c.length === 6) {
+      const n = parseInt(c, 16);
+      if (!Number.isNaN(n)) return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
     }
+    return fallback;
   }
 
-  init();
-  document.addEventListener("astro:after-swap", init);
+  function rgba(rgb: [number, number, number], a: number): string {
+    return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toFixed(3)})`;
+  }
+
+  function initOrbPlayground() {
+    activeCleanup?.();
+
+    const root = document.querySelector<HTMLElement>("[data-orb-playground]");
+    if (!root || root.dataset.bound === "true") return;
+    root.dataset.bound = "true";
+
+    const orbStage = root.querySelector<HTMLElement>("[data-orb-stage]");
+    const orbCanvas = root.querySelector<HTMLCanvasElement>("[data-orb-canvas]");
+    const modal = root.querySelector<HTMLElement>("[data-orb-modal]");
+    const postsEl = root.querySelector<HTMLScriptElement>("[data-orb-posts]");
+    if (!orbStage || !orbCanvas || !modal) return;
+
+    const octx = orbCanvas.getContext("2d");
+    if (!octx) return;
+
+    // 挂载到 document.body，确保遮罩盖过 Header / Footer
+    document.body.appendChild(modal);
+
+    let posts: PostItem[] = [];
+    try {
+      posts = JSON.parse(postsEl?.textContent || "[]") as PostItem[];
+    } catch {
+      posts = [];
+    }
+
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    // ============================================================
+    // 1. 重力堆积小球物理引擎（5 个功能球 + 20 个小弹珠）
+    // ============================================================
+    const FEATURE_SPECS: ReadonlyArray<{
+      id: AppId;
+      title: string;
+      sub: string;
+      r: number;
+      token: string;
+    }> = [
+      { id: "sort", title: "排序", sub: "sort", r: 31, token: "--orb-c1" },
+      { id: "math", title: "曲线", sub: "math", r: 30, token: "--orb-c2" },
+      { id: "term", title: "终端", sub: "shell", r: 30, token: "--orb-c3" },
+      { id: "fortune", title: "格言", sub: "quote", r: 28, token: "--orb-c4" },
+      { id: "post", title: "文章", sub: "post", r: 29, token: "--orb-c5" },
+    ];
+
+    const DECO_GLYPHS = [
+      "λ",
+      "∑",
+      "∞",
+      "π",
+      "{}",
+      "01",
+      "Δ",
+      "∀",
+      "∃",
+      "⊕",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+    ];
+    const DECO_TOKENS = [
+      "--orb-c1",
+      "--orb-c2",
+      "--orb-c3",
+      "--orb-c4",
+      "--orb-c5",
+    ];
+
+    let orbW = 0;
+    let orbH = 0;
+    let orbs: Orb[] = [];
+    let orbRaf = 0;
+    let modalOpen = false;
+    let currentApp: AppId | null = null;
+
+    let hoveredOrb: Orb | null = null;
+    let draggedOrb: Orb | null = null;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let dragMoved = false;
+    let lastPtrX = 0;
+    let lastPtrY = 0;
+
+    const initOrbs = () => {
+      const rect = orbStage.getBoundingClientRect();
+      orbW = rect.width;
+      orbH = rect.height;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      orbCanvas.width = Math.max(1, Math.floor(orbW * dpr));
+      orbCanvas.height = Math.max(1, Math.floor(orbH * dpr));
+      octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (orbs.length === 0) {
+        const created: Orb[] = [];
+        for (let i = 0; i < 20; i += 1) {
+          const r = 10 + Math.random() * 7.5;
+          created.push({
+            id: null,
+            title: DECO_GLYPHS[i % DECO_GLYPHS.length],
+            sub: "",
+            r,
+            token: DECO_TOKENS[i % DECO_TOKENS.length],
+            x: 24 + Math.random() * Math.max(40, orbW - 48),
+            y: -20 - Math.random() * 190,
+            vx: (Math.random() - 0.5) * 1.8,
+            vy: Math.random() * 1.2,
+            hoverMix: 0,
+          });
+        }
+
+        const stepX = orbW / (FEATURE_SPECS.length + 1);
+        FEATURE_SPECS.forEach((spec, idx) => {
+          created.push({
+            ...spec,
+            x: stepX * (idx + 1) + (Math.random() - 0.5) * 26,
+            y: -40 - idx * 34 - Math.random() * 30,
+            vx: (Math.random() - 0.5) * 1.4,
+            vy: 0,
+            hoverMix: 0,
+          });
+        });
+
+        orbs = created;
+      } else {
+        for (const b of orbs) {
+          b.x = Math.max(b.r + 4, Math.min(orbW - b.r - 4, b.x));
+          b.y = Math.min(orbH - b.r - 4, b.y);
+        }
+      }
+    };
+
+    const shakeOrbs = () => {
+      for (const b of orbs) {
+        b.vx += (Math.random() - 0.5) * 8;
+        b.vy = -(5.5 + Math.random() * 5.5);
+      }
+    };
+
+    const stepOrbs = () => {
+      const GRAVITY = 0.28;
+      const AIR_DAMP = 0.994;
+      const FLOOR_FRICTION = 0.96;
+      const WALL_BOUNCE = 0.48;
+      const BALL_BOUNCE = 0.45;
+      const PAD = 4;
+
+      for (const b of orbs) {
+        const isHover = b === hoveredOrb && b.id !== null;
+        b.hoverMix += ((isHover ? 1 : 0) - b.hoverMix) * 0.18;
+        if (b === draggedOrb) continue;
+
+        b.vy += GRAVITY;
+        b.vx *= AIR_DAMP;
+        b.vy *= AIR_DAMP;
+        b.x += b.vx;
+        b.y += b.vy;
+      }
+
+      for (let iter = 0; iter < 4; iter += 1) {
+        for (let i = 0; i < orbs.length; i += 1) {
+          for (let j = i + 1; j < orbs.length; j += 1) {
+            const a = orbs[i];
+            const b = orbs[j];
+            const dx = b.x - a.x;
+            const dy = b.y - a.y;
+            const dist = Math.hypot(dx, dy);
+            const minDist = a.r + b.r + 1.5;
+
+            if (dist < minDist && dist > 0.0001) {
+              const nx = dx / dist;
+              const ny = dy / dist;
+              const overlap = minDist - dist;
+              const ma = a.r * a.r;
+              const mb = b.r * b.r;
+              const invSum = 1 / (ma + mb);
+
+              if (a === draggedOrb) {
+                b.x += nx * overlap;
+                b.y += ny * overlap;
+              } else if (b === draggedOrb) {
+                a.x -= nx * overlap;
+                a.y -= ny * overlap;
+              } else {
+                a.x -= nx * overlap * (mb * invSum);
+                a.y -= ny * overlap * (mb * invSum);
+                b.x += nx * overlap * (ma * invSum);
+                b.y += ny * overlap * (ma * invSum);
+              }
+
+              if (iter === 0) {
+                const rvx = b.vx - a.vx;
+                const rvy = b.vy - a.vy;
+                const vn = rvx * nx + rvy * ny;
+                if (vn < 0) {
+                  const jImp = (-(1 + BALL_BOUNCE) * vn) / (1 / ma + 1 / mb);
+                  if (a !== draggedOrb) {
+                    a.vx -= (jImp / ma) * nx;
+                    a.vy -= (jImp / ma) * ny;
+                  }
+                  if (b !== draggedOrb) {
+                    b.vx += (jImp / mb) * nx;
+                    b.vy += (jImp / mb) * ny;
+                  }
+                }
+              }
+            }
+          }
+        }
+
+        for (const b of orbs) {
+          if (b === draggedOrb) continue;
+          if (b.x - b.r < PAD) {
+            b.x = PAD + b.r;
+            if (iter === 0 && b.vx < 0) b.vx = -b.vx * WALL_BOUNCE;
+          } else if (b.x + b.r > orbW - PAD) {
+            b.x = orbW - PAD - b.r;
+            if (iter === 0 && b.vx > 0) b.vx = -b.vx * WALL_BOUNCE;
+          }
+
+          if (b.y + b.r > orbH - PAD) {
+            b.y = orbH - PAD - b.r;
+            if (iter === 0) {
+              if (b.vy > 0.7) b.vy = -b.vy * WALL_BOUNCE;
+              else b.vy = 0;
+              b.vx *= FLOOR_FRICTION;
+              if (Math.abs(b.vx) < 0.04) b.vx = 0;
+            }
+          } else if (b.y - b.r < PAD && b.vy < 0) {
+            b.y = PAD + b.r;
+            if (iter === 0) b.vy = -b.vy * WALL_BOUNCE;
+          }
+        }
+      }
+    };
+
+    const drawOrbs = () => {
+      octx.clearRect(0, 0, orbW, orbH);
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      const fg = hexToRgb(cssVar("--foreground"), isDark ? [205, 214, 244] : [76, 79, 105]);
+      const mutedFg = hexToRgb(
+        cssVar("--muted-foreground"),
+        isDark ? [166, 173, 200] : [92, 95, 117]
+      );
+      const fontApp = cssVar("--font-app-stack") || "sans-serif";
+      const fontMono = cssVar("--font-mono-stack") || "monospace";
+
+      for (const b of orbs) {
+        const rgb = hexToRgb(cssVar(b.token), isDark ? [243, 139, 168] : [136, 57, 239]);
+        const isFeature = b.id !== null;
+        const drawR = b.r + (isFeature ? b.hoverMix * 2.5 : 0);
+
+        if (isFeature && b.hoverMix > 0.02) {
+          const glow = octx.createRadialGradient(
+            b.x,
+            b.y,
+            drawR * 0.4,
+            b.x,
+            b.y,
+            drawR + 14
+          );
+          glow.addColorStop(0, rgba(rgb, 0.26 * b.hoverMix));
+          glow.addColorStop(1, rgba(rgb, 0));
+          octx.fillStyle = glow;
+          octx.beginPath();
+          octx.arc(b.x, b.y, drawR + 14, 0, Math.PI * 2);
+          octx.fill();
+        }
+
+        const fillGrad = octx.createRadialGradient(
+          b.x - drawR * 0.3,
+          b.y - drawR * 0.3,
+          drawR * 0.1,
+          b.x,
+          b.y,
+          drawR
+        );
+        if (isFeature) {
+          fillGrad.addColorStop(
+            0,
+            rgba(rgb, (isDark ? 0.32 : 0.24) + b.hoverMix * 0.16)
+          );
+          fillGrad.addColorStop(
+            1,
+            rgba(rgb, (isDark ? 0.14 : 0.1) + b.hoverMix * 0.08)
+          );
+        } else {
+          fillGrad.addColorStop(0, rgba(rgb, isDark ? 0.2 : 0.16));
+          fillGrad.addColorStop(1, rgba(rgb, isDark ? 0.06 : 0.05));
+        }
+
+        octx.fillStyle = fillGrad;
+        octx.beginPath();
+        octx.arc(b.x, b.y, drawR, 0, Math.PI * 2);
+        octx.fill();
+
+        octx.strokeStyle = isFeature
+          ? rgba(rgb, (isDark ? 0.72 : 0.65) + b.hoverMix * 0.28)
+          : rgba(rgb, isDark ? 0.32 : 0.3);
+        octx.lineWidth = isFeature ? 1.5 + b.hoverMix * 0.5 : 1;
+        octx.stroke();
+
+        if (isFeature) {
+          octx.textAlign = "center";
+          octx.textBaseline = "middle";
+          octx.fillStyle = rgba(fg, 0.96);
+          octx.font = `600 11.5px ${fontApp}`;
+          octx.fillText(b.title, b.x, b.y - 4.5);
+
+          octx.fillStyle = rgba(mutedFg, 0.85);
+          octx.font = `400 9.5px ${fontMono}`;
+          octx.fillText(b.sub, b.x, b.y + 9);
+        } else if (b.title && b.r >= 13) {
+          octx.textAlign = "center";
+          octx.textBaseline = "middle";
+          octx.fillStyle = rgba(mutedFg, isDark ? 0.55 : 0.6);
+          octx.font = `500 9.5px ${fontMono}`;
+          octx.fillText(b.title, b.x, b.y + 0.5);
+        }
+      }
+    };
+
+    const orbLoop = () => {
+      if (!modalOpen) {
+        stepOrbs();
+        drawOrbs();
+        orbRaf = requestAnimationFrame(orbLoop);
+      } else {
+        orbRaf = 0;
+      }
+    };
+
+    const hitOrb = (x: number, y: number): Orb | null => {
+      for (let i = orbs.length - 1; i >= 0; i -= 1) {
+        const b = orbs[i];
+        if (Math.hypot(x - b.x, y - b.y) <= b.r + 3) return b;
+      }
+      return null;
+    };
+
+    const pointerCoords = (e: PointerEvent): [number, number] => {
+      const rect = orbStage.getBoundingClientRect();
+      return [e.clientX - rect.left, e.clientY - rect.top];
+    };
+
+    orbStage.addEventListener(
+      "pointerdown",
+      (e) => {
+        const [x, y] = pointerCoords(e);
+        const target = hitOrb(x, y);
+        if (target) {
+          draggedOrb = target;
+          dragStartX = x;
+          dragStartY = y;
+          lastPtrX = x;
+          lastPtrY = y;
+          dragMoved = false;
+          orbStage.setPointerCapture(e.pointerId);
+        } else {
+          for (const b of orbs) {
+            const dx = b.x - x;
+            const dy = b.y - y;
+            const d = Math.max(24, Math.hypot(dx, dy));
+            if (d < 200) {
+              const force = (1 - d / 200) * 7.5;
+              b.vx += (dx / d) * force;
+              b.vy -= Math.abs(force) * 1.15;
+            }
+          }
+        }
+      },
+      { signal }
+    );
+
+    orbStage.addEventListener(
+      "pointermove",
+      (e) => {
+        const [x, y] = pointerCoords(e);
+        if (draggedOrb) {
+          const dx = x - lastPtrX;
+          const dy = y - lastPtrY;
+          if (Math.hypot(x - dragStartX, y - dragStartY) > 6) {
+            dragMoved = true;
+          }
+          draggedOrb.x = Math.max(
+            draggedOrb.r + 4,
+            Math.min(orbW - draggedOrb.r - 4, x)
+          );
+          draggedOrb.y = Math.max(
+            draggedOrb.r + 4,
+            Math.min(orbH - draggedOrb.r - 4, y)
+          );
+          draggedOrb.vx = Math.max(-14, Math.min(14, dx * 0.85));
+          draggedOrb.vy = Math.max(-14, Math.min(14, dy * 0.85));
+          lastPtrX = x;
+          lastPtrY = y;
+        } else {
+          hoveredOrb = hitOrb(x, y);
+          orbStage.style.cursor = hoveredOrb
+            ? hoveredOrb.id
+              ? "pointer"
+              : "grab"
+            : "default";
+        }
+      },
+      { signal }
+    );
+
+    orbStage.addEventListener(
+      "pointerup",
+      (e) => {
+        if (draggedOrb) {
+          const clicked = !dragMoved && draggedOrb.id ? draggedOrb.id : null;
+          draggedOrb = null;
+          if (orbStage.hasPointerCapture(e.pointerId)) {
+            orbStage.releasePointerCapture(e.pointerId);
+          }
+          if (clicked) openApp(clicked);
+        }
+      },
+      { signal }
+    );
+
+    orbStage.addEventListener(
+      "pointerleave",
+      () => {
+        hoveredOrb = null;
+      },
+      { signal }
+    );
+
+    root
+      .querySelector("[data-orb-shake]")
+      ?.addEventListener("click", shakeOrbs, { signal });
+
+    root.querySelectorAll<HTMLButtonElement>("[data-orb-launch]").forEach((btn) => {
+      btn.addEventListener(
+        "click",
+        () => {
+          const id = btn.dataset.orbLaunch as AppId | undefined;
+          if (id) openApp(id);
+        },
+        { signal }
+      );
+    });
+
+    // ============================================================
+    // 2. 应用一：排序算法动画
+    // ============================================================
+    const sortCanvas = modal.querySelector<HTMLCanvasElement>("[data-sort-canvas]");
+    const sctx = sortCanvas?.getContext("2d") ?? null;
+    const sortInfoEl = modal.querySelector<HTMLElement>("[data-sort-info]");
+    const sortStatsEl = modal.querySelector<HTMLElement>("[data-sort-stats]");
+
+    const SORT_COUNT = 38;
+    const ALGO_META: Record<SortAlgo, { label: string; stepMs: number }> = {
+      quick: { label: "Quick Sort · O(n log n)", stepMs: 26 },
+      merge: { label: "Merge Sort · O(n log n)", stepMs: 24 },
+      heap: { label: "Heap Sort · O(n log n)", stepMs: 24 },
+      shell: { label: "Shell Sort · O(n^1.3)", stepMs: 30 },
+      insertion: { label: "Insertion Sort · O(n²)", stepMs: 16 },
+    };
+
+    let sortAlgo: SortAlgo = "quick";
+    let sortArr: number[] = [];
+    let sortOps: SortOp[] = [];
+    let sortOpIdx = 0;
+    let sortCmp = 0;
+    let sortWrite = 0;
+    let activeCompare: [number, number] = [-1, -1];
+    let activeWrite: [number, number] = [-1, -1];
+    let activePivot = -1;
+    let sortedSweep = -1;
+    let sortRaf = 0;
+    let sortLastTick = 0;
+
+    const makeShuffled = (n: number): number[] => {
+      const arr = Array.from({ length: n }, (_, i) => (i + 1) / n);
+      for (let i = arr.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    };
+
+    const recordSortOps = (algo: SortAlgo, input: number[]): SortOp[] => {
+      const a = input.slice();
+      const ops: SortOp[] = [];
+      const swap = (i: number, j: number) => {
+        [a[i], a[j]] = [a[j], a[i]];
+        ops.push({ type: "swap", i, j, vi: a[i], vj: a[j] });
+      };
+
+      if (algo === "quick") {
+        const qs = (lo: number, hi: number) => {
+          if (lo >= hi) return;
+          const p = a[hi];
+          ops.push({ type: "pivot", i: hi });
+          let i = lo;
+          for (let j = lo; j < hi; j += 1) {
+            ops.push({ type: "cmp", i: j, j: hi });
+            if (a[j] < p) {
+              if (i !== j) swap(i, j);
+              i += 1;
+            }
+          }
+          if (i !== hi) swap(i, hi);
+          qs(lo, i - 1);
+          qs(i + 1, hi);
+        };
+        qs(0, a.length - 1);
+      } else if (algo === "merge") {
+        const aux = a.slice();
+        const ms = (lo: number, hi: number) => {
+          if (lo >= hi) return;
+          const mid = (lo + hi) >> 1;
+          ms(lo, mid);
+          ms(mid + 1, hi);
+          for (let k = lo; k <= hi; k += 1) aux[k] = a[k];
+          let i = lo;
+          let j = mid + 1;
+          for (let k = lo; k <= hi; k += 1) {
+            if (i > mid) {
+              a[k] = aux[j++];
+              ops.push({ type: "set", i: k, v: a[k] });
+            } else if (j > hi) {
+              a[k] = aux[i++];
+              ops.push({ type: "set", i: k, v: a[k] });
+            } else {
+              ops.push({ type: "cmp", i, j });
+              a[k] = aux[i] <= aux[j] ? aux[i++] : aux[j++];
+              ops.push({ type: "set", i: k, v: a[k] });
+            }
+          }
+        };
+        ms(0, a.length - 1);
+      } else if (algo === "heap") {
+        const n = a.length;
+        const sift = (start: number, end: number) => {
+          let r = start;
+          while (r * 2 + 1 <= end) {
+            const child = r * 2 + 1;
+            let best = r;
+            ops.push({ type: "cmp", i: best, j: child });
+            if (a[best] < a[child]) best = child;
+            if (child + 1 <= end) {
+              ops.push({ type: "cmp", i: best, j: child + 1 });
+              if (a[best] < a[child + 1]) best = child + 1;
+            }
+            if (best === r) return;
+            swap(r, best);
+            r = best;
+          }
+        };
+        for (let s = Math.floor((n - 2) / 2); s >= 0; s -= 1) sift(s, n - 1);
+        for (let e = n - 1; e > 0; e -= 1) {
+          swap(0, e);
+          sift(0, e - 1);
+        }
+      } else if (algo === "shell") {
+        for (let gap = Math.floor(a.length / 2); gap > 0; gap = Math.floor(gap / 2)) {
+          for (let i = gap; i < a.length; i += 1) {
+            const tmp = a[i];
+            let j = i;
+            while (j >= gap) {
+              ops.push({ type: "cmp", i: j - gap, j });
+              if (a[j - gap] > tmp) {
+                a[j] = a[j - gap];
+                ops.push({ type: "set", i: j, v: a[j] });
+                j -= gap;
+              } else break;
+            }
+            a[j] = tmp;
+            ops.push({ type: "set", i: j, v: tmp });
+          }
+        }
+      } else {
+        for (let i = 1; i < a.length; i += 1) {
+          const key = a[i];
+          let j = i - 1;
+          while (j >= 0) {
+            ops.push({ type: "cmp", i: j, j: j + 1 });
+            if (a[j] > key) {
+              a[j + 1] = a[j];
+              ops.push({ type: "set", i: j + 1, v: a[j + 1] });
+              j -= 1;
+            } else break;
+          }
+          a[j + 1] = key;
+          ops.push({ type: "set", i: j + 1, v: key });
+        }
+      }
+      return ops;
+    };
+
+    const setupSortCanvas = () => {
+      if (!sortCanvas || !sctx || !sortCanvas.parentElement) return;
+      const rect = sortCanvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      sortCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      sortCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    const drawSort = () => {
+      if (!sortCanvas || !sctx || !sortCanvas.parentElement) return;
+      const rect = sortCanvas.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      if (w <= 0 || h <= 0) return;
+      sctx.clearRect(0, 0, w, h);
+
+      const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      const fg = hexToRgb(cssVar("--foreground"));
+      const accent = hexToRgb(cssVar("--orb-c1"));
+      const accent2 = hexToRgb(cssVar("--orb-c2"));
+      const hasRoundRect = typeof sctx.roundRect === "function";
+
+      const padX = 14;
+      const padB = 12;
+      const padT = 16;
+      const gap = 3;
+      const barW = Math.max(2, (w - padX * 2 - gap * (SORT_COUNT - 1)) / SORT_COUNT);
+      const usableH = h - padT - padB;
+
+      for (let i = 0; i < sortArr.length; i += 1) {
+        const barH = Math.max(4, sortArr[i] * usableH);
+        const x = padX + i * (barW + gap);
+        const y = h - padB - barH;
+        let color: string;
+        if (sortedSweep >= 0 && i <= sortedSweep) {
+          const t = i / Math.max(1, sortArr.length - 1);
+          const r = Math.round(accent2[0] + (accent[0] - accent2[0]) * t);
+          const g = Math.round(accent2[1] + (accent[1] - accent2[1]) * t);
+          const b = Math.round(accent2[2] + (accent[2] - accent2[2]) * t);
+          color = `rgba(${r}, ${g}, ${b}, 0.75)`;
+        } else if (i === activeWrite[0] || i === activeWrite[1]) {
+          color = rgba(accent, 0.95);
+        } else if (i === activeCompare[0] || i === activeCompare[1]) {
+          color = rgba(accent2, 0.9);
+        } else if (i === activePivot) {
+          color = rgba(accent, 0.52);
+        } else {
+          color = rgba(fg, isDark ? 0.24 : 0.28);
+        }
+        sctx.fillStyle = color;
+        if (hasRoundRect) {
+          sctx.beginPath();
+          sctx.roundRect(x, y, barW, barH, [3, 3, 0, 0]);
+          sctx.fill();
+        } else {
+          sctx.fillRect(x, y, barW, barH);
+        }
+      }
+    };
+
+    const tickSort = (now: number) => {
+      if (now - sortLastTick >= ALGO_META[sortAlgo].stepMs) {
+        sortLastTick = now;
+        if (sortOpIdx < sortOps.length) {
+          const op = sortOps[sortOpIdx++];
+          activeCompare = [-1, -1];
+          activeWrite = [-1, -1];
+          if (op.type === "pivot") activePivot = op.i;
+          else if (op.type === "cmp") {
+            sortCmp += 1;
+            activeCompare = [op.i, op.j];
+          } else if (op.type === "swap") {
+            sortWrite += 2;
+            sortArr[op.i] = op.vi;
+            sortArr[op.j] = op.vj;
+            activeWrite = [op.i, op.j];
+          } else {
+            sortWrite += 1;
+            sortArr[op.i] = op.v;
+            activeWrite = [op.i, -1];
+          }
+          if (sortStatsEl) {
+            sortStatsEl.textContent = `cmp ${sortCmp} · write ${sortWrite}`;
+          }
+        } else if (sortedSweep < sortArr.length - 1) {
+          activeCompare = [-1, -1];
+          activeWrite = [-1, -1];
+          activePivot = -1;
+          sortedSweep += 1;
+        } else {
+          drawSort();
+          sortRaf = 0;
+          return;
+        }
+        drawSort();
+      }
+      sortRaf = requestAnimationFrame(tickSort);
+    };
+
+    const startSort = (algo: SortAlgo = sortAlgo) => {
+      sortAlgo = algo;
+      sortArr = makeShuffled(SORT_COUNT);
+      sortOps = recordSortOps(sortAlgo, sortArr);
+      sortOpIdx = 0;
+      sortCmp = 0;
+      sortWrite = 0;
+      activeCompare = [-1, -1];
+      activeWrite = [-1, -1];
+      activePivot = -1;
+      sortedSweep = -1;
+      if (sortInfoEl) sortInfoEl.textContent = ALGO_META[sortAlgo].label;
+      if (sortStatsEl) sortStatsEl.textContent = "cmp 0 · write 0";
+      modal.querySelectorAll<HTMLButtonElement>("[data-sort-algo]").forEach((b) => {
+        b.classList.toggle("is-active", b.dataset.sortAlgo === sortAlgo);
+      });
+      cancelAnimationFrame(sortRaf);
+      setupSortCanvas();
+      drawSort();
+      sortLastTick = performance.now();
+      sortRaf = requestAnimationFrame(tickSort);
+    };
+
+    modal.querySelectorAll<HTMLButtonElement>("[data-sort-algo]").forEach((b) => {
+      b.addEventListener(
+        "click",
+        () => {
+          const algo = b.dataset.sortAlgo as SortAlgo | undefined;
+          if (algo) startSort(algo);
+        },
+        { signal }
+      );
+    });
+    modal
+      .querySelector("[data-sort-replay]")
+      ?.addEventListener("click", () => startSort(sortAlgo), { signal });
+    modal
+      .querySelector("[data-sort-stage]")
+      ?.addEventListener("click", () => startSort(sortAlgo), { signal });
+
+    // ============================================================
+    // 3. 应用二：数学曲线绘制
+    // ============================================================
+    const mathCanvas = modal.querySelector<HTMLCanvasElement>("[data-math-canvas]");
+    const mctx = mathCanvas?.getContext("2d") ?? null;
+    const mathNameEl = modal.querySelector<HTMLElement>("[data-math-name]");
+    const mathEqEl = modal.querySelector<HTMLElement>("[data-math-eq]");
+
+    const genHilbert = (order: number): Array<[number, number]> => {
+      const n = 1 << order;
+      const pts: Array<[number, number]> = [];
+      for (let i = 0; i < n * n; i += 1) {
+        let x = 0;
+        let y = 0;
+        let t = i;
+        for (let s = 1; s < n; s <<= 1) {
+          const rx = 1 & (t >> 1);
+          const ry = 1 & (t ^ rx);
+          if (ry === 0) {
+            if (rx === 1) {
+              x = s - 1 - x;
+              y = s - 1 - y;
+            }
+            [x, y] = [y, x];
+          }
+          x += s * rx;
+          y += s * ry;
+          t >>= 2;
+        }
+        pts.push([(x / (n - 1)) * 2 - 1, (y / (n - 1)) * 2 - 1]);
+      }
+      return pts;
+    };
+
+    const genLorenz = (): Array<[number, number]> => {
+      const pts: Array<[number, number]> = [];
+      let x = 0.1;
+      let y = 0;
+      let z = 0;
+      for (let i = 0; i < 2400; i += 1) {
+        const dx = 10 * (y - x);
+        const dy = x * (28 - z) - y;
+        const dz = x * y - (8 / 3) * z;
+        x += dx * 0.008;
+        y += dy * 0.008;
+        z += dz * 0.008;
+        if (i > 120) pts.push([x / 22, (z - 25) / 22]);
+      }
+      return pts;
+    };
+
+    const genRose = (): Array<[number, number]> => {
+      const pts: Array<[number, number]> = [];
+      for (let i = 0; i <= 360; i += 1) {
+        const k = (i * 71 * Math.PI) / 180;
+        const r = Math.sin(6 * k);
+        pts.push([r * Math.cos(k), r * Math.sin(k)]);
+      }
+      return pts;
+    };
+
+    const genLissajous = (): Array<[number, number]> => {
+      const pts: Array<[number, number]> = [];
+      for (let i = 0; i <= 900; i += 1) {
+        const t = (i / 900) * Math.PI * 2;
+        pts.push([Math.sin(3 * t + Math.PI / 4), Math.sin(4 * t)]);
+      }
+      return pts;
+    };
+
+    const genButterfly = (): Array<[number, number]> => {
+      const pts: Array<[number, number]> = [];
+      for (let i = 0; i <= 1400; i += 1) {
+        const t = (i / 1400) * Math.PI * 12;
+        const r =
+          Math.exp(Math.cos(t)) -
+          2 * Math.cos(4 * t) -
+          Math.pow(Math.sin(t / 12), 5);
+        pts.push([(r * Math.sin(t)) / 3.6, -(r * Math.cos(t)) / 3.6]);
+      }
+      return pts;
+    };
+
+    const CURVES = [
+      {
+        name: "Hilbert Curve · 希尔伯特曲线",
+        eq: "Order 5 · Space-filling",
+        points: genHilbert(5),
+        speed: 9,
+      },
+      {
+        name: "Lorenz Attractor · 洛伦兹吸引子",
+        eq: "σ=10, ρ=28, β=8/3",
+        points: genLorenz(),
+        speed: 15,
+      },
+      {
+        name: "Maurer Rose · 毛瑞尔玫瑰",
+        eq: "r = sin(6k), d = 71°",
+        points: genRose(),
+        speed: 3,
+      },
+      {
+        name: "Lissajous Figure · 利萨如图形",
+        eq: "x = sin(3t + π/4), y = sin(4t)",
+        points: genLissajous(),
+        speed: 8,
+      },
+      {
+        name: "Butterfly Curve · 蝴蝶曲线",
+        eq: "r = e^cos(t) − 2cos(4t) − sin⁵(t/12)",
+        points: genButterfly(),
+        speed: 11,
+      },
+    ];
+
+    let curveIdx = 0;
+    let mathProg = 0;
+    let mathRaf = 0;
+
+    const setupMathCanvas = () => {
+      if (!mathCanvas || !mctx || !mathCanvas.parentElement) return;
+      const rect = mathCanvas.parentElement.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      mathCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      mathCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    const drawMath = () => {
+      if (!mathCanvas || !mctx || !mathCanvas.parentElement) return;
+      const curve = CURVES[curveIdx];
+      const pts = curve.points;
+      const rect = mathCanvas.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      const scale = Math.min(w, h) * 0.42;
+      const cx = w / 2;
+      const cy = h / 2;
+      mctx.clearRect(0, 0, w, h);
+
+      const accent = hexToRgb(cssVar("--orb-c1"));
+      const accent2 = hexToRgb(cssVar("--orb-c2"));
+      const count = Math.min(pts.length, Math.floor(mathProg));
+
+      if (count > 1) {
+        mctx.lineWidth = 1.5;
+        mctx.lineJoin = "round";
+        const step = Math.max(1, Math.floor(count / 24));
+        for (let s = 0; s < count - 1; s += step) {
+          const e = Math.min(count - 1, s + step);
+          const t = s / pts.length;
+          const r = Math.round(accent2[0] + (accent[0] - accent2[0]) * t);
+          const g = Math.round(accent2[1] + (accent[1] - accent2[1]) * t);
+          const b = Math.round(accent2[2] + (accent[2] - accent2[2]) * t);
+          mctx.strokeStyle = `rgba(${r}, ${g}, ${b}, 0.88)`;
+          mctx.beginPath();
+          mctx.moveTo(cx + pts[s][0] * scale, cy + pts[s][1] * scale);
+          for (let i = s + 1; i <= e; i += 1) {
+            mctx.lineTo(cx + pts[i][0] * scale, cy + pts[i][1] * scale);
+          }
+          mctx.stroke();
+        }
+        if (count < pts.length) {
+          const [hx, hy] = pts[count - 1];
+          mctx.fillStyle = rgba(accent, 1);
+          mctx.beginPath();
+          mctx.arc(cx + hx * scale, cy + hy * scale, 2.8, 0, Math.PI * 2);
+          mctx.fill();
+        }
+      }
+
+      if (mathProg < pts.length) {
+        mathProg += curve.speed;
+        mathRaf = requestAnimationFrame(drawMath);
+      } else {
+        mathRaf = 0;
+      }
+    };
+
+    const selectCurve = (idx: number) => {
+      curveIdx = idx % CURVES.length;
+      mathProg = 2;
+      if (mathNameEl) mathNameEl.textContent = CURVES[curveIdx].name;
+      if (mathEqEl) mathEqEl.textContent = CURVES[curveIdx].eq;
+      modal.querySelectorAll<HTMLButtonElement>("[data-math-curve]").forEach((b) => {
+        b.classList.toggle("is-active", Number(b.dataset.mathCurve) === curveIdx);
+      });
+      cancelAnimationFrame(mathRaf);
+      setupMathCanvas();
+      mathRaf = requestAnimationFrame(drawMath);
+    };
+
+    modal.querySelectorAll<HTMLButtonElement>("[data-math-curve]").forEach((b) => {
+      b.addEventListener(
+        "click",
+        () => selectCurve(Number(b.dataset.mathCurve ?? 0)),
+        { signal }
+      );
+    });
+    modal
+      .querySelector("[data-math-replay]")
+      ?.addEventListener("click", () => selectCurve(curveIdx), { signal });
+    modal
+      .querySelector("[data-math-stage]")
+      ?.addEventListener("click", () => selectCurve(curveIdx + 1), { signal });
+
+    // ============================================================
+    // 4. 应用三 / 四 / 五：迷你终端、格言、真实站内随机文章
+    // ============================================================
+    let fortuneIdx = Math.floor(Math.random() * FORTUNES.length);
+    let postIdx = posts.length > 0 ? Math.floor(Math.random() * posts.length) : 0;
+
+    const showFortune = (idx: number) => {
+      fortuneIdx = idx % FORTUNES.length;
+      const textEl = modal.querySelector<HTMLElement>("[data-fortune-text]");
+      const authorEl = modal.querySelector<HTMLElement>("[data-fortune-author]");
+      if (textEl) textEl.textContent = `「${FORTUNES[fortuneIdx].text}」`;
+      if (authorEl) authorEl.textContent = `—— ${FORTUNES[fortuneIdx].author}`;
+    };
+
+    const showPost = (idx: number) => {
+      const titleEl = modal.querySelector<HTMLElement>("[data-rp-title]");
+      const descEl = modal.querySelector<HTMLElement>("[data-rp-desc]");
+      const tagsEl = modal.querySelector<HTMLElement>("[data-rp-tags]");
+      const linkEl = modal.querySelector<HTMLAnchorElement>("[data-rp-link]");
+      if (posts.length === 0) {
+        if (titleEl) titleEl.textContent = "暂无文章";
+        return;
+      }
+      postIdx = idx % posts.length;
+      const item = posts[postIdx];
+      if (titleEl) titleEl.textContent = item.title;
+      if (descEl) descEl.textContent = item.description;
+      if (tagsEl) {
+        tagsEl.textContent = item.tags.map((tag) => `#${tag}`).join(" · ");
+      }
+      if (linkEl) linkEl.href = item.href;
+    };
+
+    modal
+      .querySelector("[data-fortune-next]")
+      ?.addEventListener("click", () => showFortune(fortuneIdx + 1), { signal });
+    modal
+      .querySelector("[data-rp-next]")
+      ?.addEventListener("click", () => showPost(postIdx + 1), { signal });
+    modal
+      .querySelector("[data-rp-link]")
+      ?.addEventListener("click", () => closeModal(), { signal });
+
+    showFortune(fortuneIdx);
+    showPost(postIdx);
+
+    const termOut = modal.querySelector<HTMLElement>("[data-term-output]");
+    const termIn = modal.querySelector<HTMLInputElement>("[data-term-input]");
+    const termForm = modal.querySelector<HTMLFormElement>("[data-term-form]");
+
+    const printTerm = (text: string, kind: "cmd" | "out" = "out") => {
+      if (!termOut) return;
+      const p = document.createElement("p");
+      p.className = `orb-term-line ${kind === "cmd" ? "is-cmd" : "is-out"}`;
+      if (kind === "cmd") {
+        const span = document.createElement("span");
+        span.className = "orb-prompt";
+        span.textContent = "~ $ ";
+        p.appendChild(span);
+        p.appendChild(document.createTextNode(text));
+      } else {
+        p.textContent = text;
+      }
+      termOut.appendChild(p);
+      termOut.scrollTop = termOut.scrollHeight;
+    };
+
+    const runCmd = (raw: string) => {
+      const cmd = raw.trim();
+      if (!cmd) return;
+      printTerm(cmd, "cmd");
+      const lower = cmd.toLowerCase();
+
+      if (lower === "help") {
+        printTerm("可用命令：whoami / ls posts / fortune / theme / clear");
+      } else if (lower === "whoami") {
+        printTerm(
+          "YZK · 清华大学计算机系本科生\nMotto: We must know, we will know."
+        );
+      } else if (lower === "ls" || lower === "ls posts") {
+        if (posts.length === 0) printTerm("(empty)");
+        else {
+          printTerm(
+            posts
+              .map((p, i) => `${String(i + 1).padStart(2, "0")}  ${p.title}`)
+              .join("\n")
+          );
+        }
+      } else if (lower === "fortune") {
+        const f = FORTUNES[Math.floor(Math.random() * FORTUNES.length)];
+        printTerm(`「${f.text}」 —— ${f.author}`);
+      } else if (lower === "theme") {
+        const themeBtn = document.querySelector<HTMLButtonElement>("#theme-btn");
+        themeBtn?.click();
+        const cur = document.documentElement.getAttribute("data-theme");
+        printTerm(
+          `已切换为 ${cur === "dark" ? "Catppuccin Mocha (深色)" : "Catppuccin Latte (浅色)"}`
+        );
+      } else if (lower === "clear") {
+        if (termOut) termOut.innerHTML = "";
+      } else {
+        printTerm(`zsh: command not found: ${cmd}（输入 help 查看可用命令）`);
+      }
+    };
+
+    termForm?.addEventListener(
+      "submit",
+      (e) => {
+        e.preventDefault();
+        if (!termIn) return;
+        runCmd(termIn.value);
+        termIn.value = "";
+      },
+      { signal }
+    );
+
+    modal.querySelectorAll<HTMLButtonElement>("[data-term-cmd]").forEach((btn) => {
+      btn.addEventListener(
+        "click",
+        () => {
+          const cmd = btn.dataset.termCmd;
+          if (cmd) runCmd(cmd);
+        },
+        { signal }
+      );
+    });
+
+    printTerm("输入 help 或点击下方快捷指令体验。");
+
+    // ============================================================
+    // 5. 窗口打开 / 关闭与主题同步
+    // ============================================================
+    const winTitle = modal.querySelector<HTMLElement>("[data-orb-win-title]");
+
+    const openApp = (appId: AppId) => {
+      currentApp = appId;
+      modalOpen = true;
+      cancelAnimationFrame(orbRaf);
+
+      if (winTitle) winTitle.textContent = APP_TITLES[appId];
+      modal.querySelectorAll<HTMLElement>("[data-orb-view]").forEach((el) => {
+        el.classList.toggle("is-active", el.dataset.orbView === appId);
+      });
+      modal.querySelectorAll<HTMLButtonElement>("[data-orb-open]").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.orbOpen === appId);
+      });
+
+      modal.classList.add("is-open");
+      modal.setAttribute("aria-hidden", "false");
+
+      requestAnimationFrame(() => {
+        if (appId === "sort") startSort(sortAlgo);
+        if (appId === "math") selectCurve(curveIdx);
+        if (appId === "term") termIn?.focus();
+      });
+    };
+
+    const closeModal = () => {
+      if (!modalOpen) return;
+      modalOpen = false;
+      modal.classList.remove("is-open");
+      modal.setAttribute("aria-hidden", "true");
+      cancelAnimationFrame(sortRaf);
+      cancelAnimationFrame(mathRaf);
+      orbRaf = requestAnimationFrame(orbLoop);
+    };
+
+    modal
+      .querySelector("[data-orb-close]")
+      ?.addEventListener("click", closeModal, { signal });
+    modal.addEventListener(
+      "click",
+      (e) => {
+        if (e.target === modal) closeModal();
+      },
+      { signal }
+    );
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "Escape" && modalOpen) closeModal();
+      },
+      { signal }
+    );
+    modal.querySelectorAll<HTMLButtonElement>("[data-orb-open]").forEach((btn) => {
+      btn.addEventListener(
+        "click",
+        () => {
+          const id = btn.dataset.orbOpen as AppId | undefined;
+          if (id) openApp(id);
+        },
+        { signal }
+      );
+    });
+
+    const handleThemeOrResize = () => {
+      initOrbs();
+      drawOrbs();
+      if (modalOpen && currentApp === "sort") {
+        setupSortCanvas();
+        drawSort();
+      }
+      if (modalOpen && currentApp === "math") {
+        setupMathCanvas();
+        drawMath();
+      }
+    };
+
+    window.addEventListener("resize", handleThemeOrResize, {
+      passive: true,
+      signal,
+    });
+    document.addEventListener("theme-change", handleThemeOrResize, { signal });
+
+    activeCleanup = () => {
+      controller.abort();
+      cancelAnimationFrame(orbRaf);
+      cancelAnimationFrame(sortRaf);
+      cancelAnimationFrame(mathRaf);
+      modal.remove();
+      delete root.dataset.bound;
+      activeCleanup = undefined;
+    };
+
+    initOrbs();
+    orbRaf = requestAnimationFrame(orbLoop);
+  }
+
+  initOrbPlayground();
+  document.addEventListener("astro:page-load", initOrbPlayground);
+  document.addEventListener("astro:before-swap", () => activeCleanup?.());
 </script>
