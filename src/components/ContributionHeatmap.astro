@@ -42,16 +42,18 @@ const LEVEL_CLASS = [
   "bg-accent",
 ];
 
-const cell = size === "home" ? "7px" : "9px";
-const cellClass = size === "home" ? "size-[7px]" : "size-[9px]";
+const cellClass = size === "home" ? "size-[9px]" : "size-[10px]";
 
 const stats = await fetchContributionStats(username);
 const grid = stats ? toWeekGrid(stats.days) : [];
-const weekCount = grid.length / 7;
+const weekCount = Math.ceil(grid.length / 7);
 
-/** 每个月的第一周，用来放月份标签 */
+/** 每个月的第一周，用来放月份标签（基于已补齐周日占位的 grid 索引） */
 const labels: Array<{ label: string; week: number }> = [];
 if (stats) {
+  const findMonthGridIndex = (monthKey: string) =>
+    grid.findIndex(day => day !== null && day.date.startsWith(monthKey));
+
   /*
    * 首月如果只占所在周的最后几天（区间从月末起算就是如此：2025-09-28
    * 是周日，整个 9 月只占第 0 周的 3 格），给它放标签会和次月挤在同一列。
@@ -60,9 +62,9 @@ if (stats) {
    * 必须在下面的循环之前判断：次月的周序和首月相同，如果先让它占了位，
    * 次月会因为间隔不足被循环拒掉，事后补是补不回来的。
    */
-  const secondMonthIndex = stats.days.findIndex(d =>
-    d.date.startsWith(stats.months[1]?.key ?? "")
-  );
+  const secondMonthIndex = stats.months[1]
+    ? findMonthGridIndex(stats.months[1].key)
+    : -1;
   const skipFirstMonth =
     stats.months.length > 1 &&
     secondMonthIndex >= 0 &&
@@ -71,9 +73,9 @@ if (stats) {
   let lastWeek = -99;
   stats.months.forEach((month, index) => {
     if (skipFirstMonth && index === 0) return;
-    const dayIndex = stats.days.findIndex(d => d.date.startsWith(month.key));
-    if (dayIndex < 0) return;
-    const week = Math.floor(dayIndex / 7);
+    const gridIndex = findMonthGridIndex(month.key);
+    if (gridIndex < 0) return;
+    const week = Math.floor(gridIndex / 7);
     const gap = week - lastWeek;
     // 标签至少要隔 2 周才不挤在一起；3 周更舒展，所以优先试 3 周，
     // 但开头几个标签会退到 2 周，免得整月没有标签。
@@ -92,8 +94,8 @@ const slashes = (iso: string) => iso.replace(/-/g, "/");
     <div class:list={[className]}>
       <div class="overflow-x-auto pb-1">
         <div
-          class="grid w-max gap-[3px]"
-          style={`grid-template-columns: repeat(${weekCount}, ${cell})`}
+          class="grid w-full min-w-[600px] gap-[3px]"
+          style={`grid-template-columns: repeat(${weekCount}, minmax(0, 1fr))`}
           role="img"
           aria-label={t.activity.heatmapLabel
             .replace("{from}", slashes(stats.first))
@@ -104,7 +106,8 @@ const slashes = (iso: string) => iso.replace(/-/g, "/");
             labels.map(month => (
               <span
                 class:list={[
-                  "text-muted-foreground mb-1 whitespace-nowrap",
+                  "text-muted-foreground mb-1 whitespace-nowrap overflow-visible",
+                  month.week >= weekCount - 2 ? "justify-self-end" : "w-0",
                   size === "home" ? "text-[9px]" : "text-[10px]",
                 ]}
                 style={`grid-column: ${month.week + 1}; grid-row: 1`}
@@ -118,8 +121,7 @@ const slashes = (iso: string) => iso.replace(/-/g, "/");
             day ? (
               <span
                 class:list={[
-                  "block rounded-[2px]",
-                  cellClass,
+                  "block aspect-square w-full rounded-[2px]",
                   LEVEL_CLASS[day.level] ?? "bg-muted",
                 ]}
                 style={`grid-column: ${Math.floor(index / 7) + 1}; grid-row: ${(index % 7) + (showMonths ? 2 : 1)}`}
@@ -128,7 +130,7 @@ const slashes = (iso: string) => iso.replace(/-/g, "/");
               ></span>
             ) : (
               <span
-                class:list={["block rounded-[2px]", cellClass]}
+                class="block aspect-square w-full rounded-[2px]"
                 style={`grid-column: ${Math.floor(index / 7) + 1}; grid-row: ${(index % 7) + (showMonths ? 2 : 1)}`}
                 aria-hidden="true"
               ></span>
