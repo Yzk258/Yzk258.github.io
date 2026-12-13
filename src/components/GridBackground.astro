@@ -3,17 +3,27 @@
   transition:persist="grid-background"
   aria-hidden="true"
 >
-  <canvas class="gol-canvas"></canvas>
-  <div class="gol-center-fade"></div>
+  <div class="bg-aurora" data-bg-aurora></div>
+  <canvas class="gol-canvas" data-bg-canvas></canvas>
+  <div class="gol-center-fade is-enabled" data-bg-center-fade></div>
 </div>
 
 <script>
+  import {
+    BG_SETTINGS_EVENT,
+    loadBgSettings,
+    type BgSettings,
+  } from "@/utils/bg-settings";
+
   let cleanup: (() => void) | undefined;
 
-  const initializeGameOfLife = () => {
+  const initializeBackground = () => {
     const container = document.querySelector<HTMLElement>(".particle-background");
-    const canvas = container?.querySelector<HTMLCanvasElement>(".gol-canvas");
-    if (!container || !canvas || canvas.dataset.bound === "true") return;
+    const canvas = container?.querySelector<HTMLCanvasElement>("[data-bg-canvas]");
+    const auroraEl = container?.querySelector<HTMLElement>("[data-bg-aurora]");
+    const centerFadeEl = container?.querySelector<HTMLElement>("[data-bg-center-fade]");
+    if (!container || !canvas || !auroraEl || !centerFadeEl) return;
+    if (canvas.dataset.bound === "true") return;
 
     cleanup?.();
     canvas.dataset.bound = "true";
@@ -26,9 +36,25 @@
     const MIN_ALIVE_CELLS = 18;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
+    let settings: BgSettings = loadBgSettings();
     let width = 0;
     let height = 0;
     let pixelRatio = 1;
+    let animationFrame = 0;
+
+    let isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    let fgRgb: [number, number, number] = [205, 214, 244];
+    let accentRgb: [number, number, number] = [243, 139, 168];
+
+    const pointer = {
+      x: -9999,
+      y: -9999,
+      tx: -9999,
+      ty: -9999,
+      active: false,
+    };
+
+    // 生命游戏状态
     let cols = 0;
     let rows = 0;
     let state = new Uint8Array(0);
@@ -36,11 +62,12 @@
     let displayAlpha = new Float32Array(0);
     let newbornGlow = new Float32Array(0);
     let lastStepTime = 0;
-    let animationFrame = 0;
 
-    let isDark = document.documentElement.getAttribute("data-theme") === "dark";
-    let fgRgb: [number, number, number] = [205, 214, 244];
-    let accentRgb: [number, number, number] = [243, 139, 168];
+    // 拓扑等高线时间相位
+    let contourTime = 0;
+
+    const rgba = (rgb: [number, number, number], a: number) =>
+      `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a.toFixed(3)})`;
 
     const parseHexRgb = (
       hex: string,
@@ -60,20 +87,6 @@
           : [(n >> 16) & 255, (n >> 8) & 255, n & 255];
       }
       return fallback;
-    };
-
-    const syncThemeColors = () => {
-      const styles = getComputedStyle(document.documentElement);
-      isDark = document.documentElement.getAttribute("data-theme") === "dark";
-      fgRgb = parseHexRgb(
-        styles.getPropertyValue("--foreground"),
-        isDark ? [205, 214, 244] : [76, 79, 105]
-      );
-      accentRgb = parseHexRgb(
-        styles.getPropertyValue("--accent"),
-        isDark ? [243, 139, 168] : [136, 57, 239]
-      );
-      if (reducedMotion.matches) draw(true);
     };
 
     const GLIDER: ReadonlyArray<readonly [number, number]> = [
@@ -116,7 +129,7 @@
       seedPattern(cx, cy, Math.random() < 0.5 ? R_PENTOMINO : GLIDER);
     };
 
-    const initGrid = () => {
+    const initGoLGrid = () => {
       cols = Math.max(1, Math.ceil(width / CELL_SIZE));
       rows = Math.max(1, Math.ceil(height / CELL_SIZE));
       const total = cols * rows;
@@ -138,7 +151,7 @@
       }
     };
 
-    const stepSimulation = () => {
+    const stepGoL = () => {
       let aliveCount = 0;
       for (let y = 0; y < rows; y += 1) {
         const ym = ((y - 1 + rows) % rows) * cols;
@@ -183,8 +196,8 @@
       }
     };
 
-    const paintCells = (clientX: number, clientY: number) => {
-      if (reducedMotion.matches) return;
+    const paintGoLCells = (clientX: number, clientY: number) => {
+      if (reducedMotion.matches || !settings.gol) return;
       const cx = Math.floor(clientX / CELL_SIZE);
       const cy = Math.floor(clientY / CELL_SIZE);
       for (let dy = -1; dy <= 1; dy += 1) {
@@ -202,9 +215,189 @@
       }
     };
 
-    const draw = (instant = false) => {
-      context.clearRect(0, 0, width, height);
-      const maxAlpha = isDark ? 0.19 : 0.17;
+    // 图层 1：工程纸点阵 + 柔和聚光
+    const drawBlueprint = (opacityScale: number) => {
+      const spacing = 28;
+      const radius = 220;
+
+      if (pointer.active && !reducedMotion.matches) {
+        const grad = context.createRadialGradient(
+          pointer.x,
+          pointer.y,
+          0,
+          pointer.x,
+          pointer.y,
+          radius
+        );
+        grad.addColorStop(
+          0,
+          rgba(accentRgb, (isDark ? 0.075 : 0.055) * opacityScale)
+        );
+        grad.addColorStop(
+          0.55,
+          rgba(accentRgb, (isDark ? 0.022 : 0.015) * opacityScale)
+        );
+        grad.addColorStop(1, rgba(accentRgb, 0));
+        context.fillStyle = grad;
+        context.fillRect(
+          pointer.x - radius,
+          pointer.y - radius,
+          radius * 2,
+          radius * 2
+        );
+      }
+
+      const gridCols = Math.ceil(width / spacing) + 1;
+      const gridRows = Math.ceil(height / spacing) + 1;
+      const baseAlpha = (isDark ? 0.11 : 0.14) * opacityScale;
+
+      for (let r = 0; r < gridRows; r += 1) {
+        const y = r * spacing;
+        for (let c = 0; c < gridCols; c += 1) {
+          const x = c * spacing;
+          const isMajor = r % 4 === 0 && c % 4 === 0;
+          let boost = 0;
+
+          if (pointer.active && !reducedMotion.matches) {
+            const dist = Math.hypot(x - pointer.x, y - pointer.y);
+            if (dist < radius) {
+              const t = 1 - dist / radius;
+              boost = t * t;
+            }
+          }
+
+          const mix = boost * 0.88;
+          const color: [number, number, number] = [
+            Math.round(fgRgb[0] + (accentRgb[0] - fgRgb[0]) * mix),
+            Math.round(fgRgb[1] + (accentRgb[1] - fgRgb[1]) * mix),
+            Math.round(fgRgb[2] + (accentRgb[2] - fgRgb[2]) * mix),
+          ];
+          const alpha = Math.min(
+            1,
+            baseAlpha +
+              (isMajor ? 0.06 * opacityScale : 0) +
+              boost * (isDark ? 0.48 : 0.44)
+          );
+
+          if (isMajor) {
+            const arm = 3 + boost * 1.4;
+            context.strokeStyle = rgba(color, alpha);
+            context.lineWidth = 1;
+            context.beginPath();
+            context.moveTo(x - arm, y);
+            context.lineTo(x + arm, y);
+            context.moveTo(x, y - arm);
+            context.lineTo(x, y + arm);
+            context.stroke();
+          } else {
+            context.fillStyle = rgba(color, alpha);
+            const dotR = 1 + boost * 0.7;
+            context.beginPath();
+            context.arc(x, y, dotR, 0, Math.PI * 2);
+            context.fill();
+          }
+        }
+      }
+    };
+
+    // 图层 2：慢速拓扑等高线
+    const fieldValue = (x: number, y: number, t: number) => {
+      const nx = x * 0.0026;
+      const ny = y * 0.0026;
+      let v =
+        Math.sin(nx * 1.3 + t * 0.45) * Math.cos(ny * 1.1 - t * 0.35) +
+        0.55 * Math.sin((nx + ny) * 1.9 - t * 0.28) +
+        0.35 * Math.cos(nx * 2.4 - ny * 1.7 + t * 0.22);
+
+      if (pointer.active && !reducedMotion.matches) {
+        const dx = x - pointer.x;
+        const dy = y - pointer.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < 90000) v += 0.3 * Math.exp(-d2 / 26000);
+      }
+      return v;
+    };
+
+    const drawContour = (opacityScale: number, advance: boolean) => {
+      if (advance) contourTime += 0.0038;
+      const step = 22;
+      const gridCols = Math.ceil(width / step) + 1;
+      const gridRows = Math.ceil(height / step) + 1;
+      const grid = new Float32Array(gridCols * gridRows);
+
+      for (let r = 0; r < gridRows; r += 1) {
+        const y = r * step;
+        for (let c = 0; c < gridCols; c += 1) {
+          grid[r * gridCols + c] = fieldValue(c * step, y, contourTime);
+        }
+      }
+
+      const levels = [-1.05, -0.7, -0.35, 0.0, 0.35, 0.7, 1.05];
+      const interp = (
+        a: number,
+        b: number,
+        va: number,
+        vb: number,
+        iso: number
+      ) => {
+        const denom = vb - va;
+        if (Math.abs(denom) < 1e-5) return (a + b) * 0.5;
+        return a + ((iso - va) / denom) * (b - a);
+      };
+
+      context.lineWidth = 1;
+      levels.forEach((iso, idx) => {
+        const isAccentLevel = idx === 3 || idx === 5;
+        context.strokeStyle = isAccentLevel
+          ? rgba(accentRgb, (isDark ? 0.19 : 0.16) * opacityScale)
+          : rgba(fgRgb, (isDark ? 0.095 : 0.1) * opacityScale);
+
+        context.beginPath();
+        for (let r = 0; r < gridRows - 1; r += 1) {
+          const y0 = r * step;
+          const y1 = y0 + step;
+          for (let c = 0; c < gridCols - 1; c += 1) {
+            const x0 = c * step;
+            const x1 = x0 + step;
+
+            const v0 = grid[r * gridCols + c];
+            const v1 = grid[r * gridCols + c + 1];
+            const v2 = grid[(r + 1) * gridCols + c + 1];
+            const v3 = grid[(r + 1) * gridCols + c];
+
+            const pts: Array<[number, number]> = [];
+            if ((v0 < iso) !== (v1 < iso))
+              pts.push([interp(x0, x1, v0, v1, iso), y0]);
+            if ((v1 < iso) !== (v2 < iso))
+              pts.push([x1, interp(y0, y1, v1, v2, iso)]);
+            if ((v2 < iso) !== (v3 < iso))
+              pts.push([interp(x1, x0, v2, v3, iso), y1]);
+            if ((v3 < iso) !== (v0 < iso))
+              pts.push([x0, interp(y1, y0, v3, v0, iso)]);
+
+            if (pts.length === 2) {
+              context.moveTo(pts[0][0], pts[0][1]);
+              context.lineTo(pts[1][0], pts[1][1]);
+            } else if (pts.length === 4) {
+              context.moveTo(pts[0][0], pts[0][1]);
+              context.lineTo(pts[1][0], pts[1][1]);
+              context.moveTo(pts[2][0], pts[2][1]);
+              context.lineTo(pts[3][0], pts[3][1]);
+            }
+          }
+        }
+        context.stroke();
+      });
+    };
+
+    // 图层 3：极简生命游戏
+    const drawGoL = (now: number, opacityScale: number, instant: boolean) => {
+      if (!instant && now - lastStepTime > STEP_INTERVAL_MS) {
+        stepGoL();
+        lastStepTime = now;
+      }
+
+      const maxAlpha = (isDark ? 0.19 : 0.17) * opacityScale;
       const size = CELL_SIZE - 5;
       const hasRoundRect = typeof context.roundRect === "function";
 
@@ -229,7 +422,7 @@
           const r = Math.round(fgRgb[0] + (accentRgb[0] - fgRgb[0]) * mix);
           const g = Math.round(fgRgb[1] + (accentRgb[1] - fgRgb[1]) * mix);
           const b = Math.round(fgRgb[2] + (accentRgb[2] - fgRgb[2]) * mix);
-          const alpha = alphaFactor * (maxAlpha + mix * 0.14);
+          const alpha = alphaFactor * (maxAlpha + mix * 0.13 * opacityScale);
 
           context.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
           const px = x * CELL_SIZE + 2.5;
@@ -244,23 +437,69 @@
       }
     };
 
-    const loop = (now: number) => {
-      if (now - lastStepTime > STEP_INTERVAL_MS) {
-        stepSimulation();
-        lastStepTime = now;
+    const drawFrame = (now: number, instant = false) => {
+      context.clearRect(0, 0, width, height);
+
+      if (pointer.active && !instant) {
+        pointer.x += (pointer.tx - pointer.x) * 0.12;
+        pointer.y += (pointer.ty - pointer.y) * 0.12;
       }
-      draw(false);
+
+      const activeCanvasCount =
+        (settings.blueprint ? 1 : 0) +
+        (settings.contour ? 1 : 0) +
+        (settings.gol ? 1 : 0);
+      if (activeCanvasCount === 0) return;
+
+      const scale =
+        activeCanvasCount >= 3 ? 0.72 : activeCanvasCount === 2 ? 0.85 : 1;
+
+      if (settings.blueprint) drawBlueprint(scale);
+      if (settings.contour) drawContour(scale, !instant);
+      if (settings.gol) drawGoL(now, scale, instant);
+    };
+
+    const loop = (now: number) => {
+      drawFrame(now, false);
       animationFrame = requestAnimationFrame(loop);
     };
 
-    const start = () => {
+    const applySettings = (next: BgSettings) => {
+      settings = next;
+      auroraEl.classList.toggle("is-active", settings.aurora);
+      centerFadeEl.classList.toggle("is-enabled", settings.centerFade);
+
+      const needsCanvas =
+        settings.blueprint || settings.contour || settings.gol;
+
       cancelAnimationFrame(animationFrame);
+      animationFrame = 0;
+
+      if (!needsCanvas) {
+        context.clearRect(0, 0, width, height);
+        return;
+      }
+
       if (reducedMotion.matches) {
-        draw(true);
+        drawFrame(performance.now(), true);
       } else {
         lastStepTime = performance.now();
         animationFrame = requestAnimationFrame(loop);
       }
+    };
+
+    const syncThemeColors = () => {
+      const styles = getComputedStyle(document.documentElement);
+      isDark = document.documentElement.getAttribute("data-theme") === "dark";
+      fgRgb = parseHexRgb(
+        styles.getPropertyValue("--foreground"),
+        isDark ? [205, 214, 244] : [76, 79, 105]
+      );
+      accentRgb = parseHexRgb(
+        styles.getPropertyValue("--accent"),
+        isDark ? [243, 139, 168] : [136, 57, 239]
+      );
+      if (reducedMotion.matches) drawFrame(performance.now(), true);
     };
 
     const resize = () => {
@@ -270,9 +509,9 @@
       canvas.width = Math.floor(width * pixelRatio);
       canvas.height = Math.floor(height * pixelRatio);
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      initGrid();
+      initGoLGrid();
       syncThemeColors();
-      start();
+      applySettings(settings);
     };
 
     const controller = new AbortController();
@@ -283,12 +522,38 @@
       "pointermove",
       (event) => {
         if (event.pointerType !== "mouse") return;
-        paintCells(event.clientX, event.clientY);
+        pointer.tx = event.clientX;
+        pointer.ty = event.clientY;
+        if (!pointer.active) {
+          pointer.x = event.clientX;
+          pointer.y = event.clientY;
+          pointer.active = true;
+        }
+        paintGoLCells(event.clientX, event.clientY);
+      },
+      options
+    );
+    document.addEventListener(
+      "pointerleave",
+      () => {
+        pointer.active = false;
       },
       options
     );
     document.addEventListener("theme-change", syncThemeColors, options);
-    reducedMotion.addEventListener("change", start, options);
+    document.addEventListener(
+      BG_SETTINGS_EVENT,
+      (event) => {
+        const detail = (event as CustomEvent<BgSettings>).detail;
+        applySettings(detail ?? loadBgSettings());
+      },
+      { signal: controller.signal }
+    );
+    reducedMotion.addEventListener(
+      "change",
+      () => applySettings(settings),
+      options
+    );
 
     const themeObserver = new MutationObserver(syncThemeColors);
     themeObserver.observe(document.documentElement, {
@@ -307,8 +572,8 @@
     resize();
   };
 
-  initializeGameOfLife();
-  document.addEventListener("astro:page-load", initializeGameOfLife);
+  initializeBackground();
+  document.addEventListener("astro:page-load", initializeBackground);
 </script>
 
 <style>
@@ -320,6 +585,52 @@
     z-index: 0;
     pointer-events: none;
     overflow: hidden;
+  }
+
+  .bg-aurora {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    background:
+      radial-gradient(
+        60% 44% at 20% 0%,
+        color-mix(in srgb, var(--accent) 11%, transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        52% 42% at 80% 4%,
+        color-mix(in srgb, #209fb5 10%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        40% 34% at 50% 8%,
+        color-mix(in srgb, #7287fd 8%, transparent),
+        transparent 75%
+      );
+  }
+
+  :global([data-theme="dark"]) .bg-aurora {
+    background:
+      radial-gradient(
+        62% 46% at 20% 0%,
+        color-mix(in srgb, var(--accent) 16%, transparent),
+        transparent 72%
+      ),
+      radial-gradient(
+        54% 44% at 80% 4%,
+        color-mix(in srgb, #89b4fa 14%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        42% 36% at 50% 10%,
+        color-mix(in srgb, #cba6f7 10%, transparent),
+        transparent 75%
+      );
+  }
+
+  .bg-aurora.is-active {
+    opacity: 1;
   }
 
   .gol-canvas {
@@ -337,10 +648,12 @@
     );
   }
 
-  /* 正文区让位：宽屏下柔化中间 max-w-3xl 阅读列背后的细胞，保留两侧留白清晰度 */
+  /* 正文区让位：宽屏下柔化中间 max-w-3xl 阅读列背后的纹理，保留两侧留白清晰度 */
   .gol-center-fade {
     position: absolute;
     inset: 0;
+    opacity: 0;
+    transition: opacity 0.3s ease;
     background: linear-gradient(
       to right,
       transparent 0%,
@@ -351,6 +664,10 @@
       transparent calc(50% + 480px),
       transparent 100%
     );
+  }
+
+  .gol-center-fade.is-enabled {
+    opacity: 1;
   }
 
   @media (max-width: 640px), (prefers-reduced-motion: reduce) {

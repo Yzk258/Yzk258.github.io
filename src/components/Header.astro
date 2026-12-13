@@ -2,6 +2,7 @@
 import IconMenuDeep from "@/assets/icons/IconMenuDeep.svg";
 import IconSunHigh from "@/assets/icons/IconSunHigh.svg";
 import IconMoon from "@/assets/icons/IconMoon.svg";
+import IconSettings from "@/assets/icons/IconSettings.svg";
 import IconX from "@/assets/icons/IconX.svg";
 import { stripBase } from "@/utils/withBase";
 import { useTranslations } from "@/i18n";
@@ -99,7 +100,7 @@ const navItems = [
         }
         {
           features.lightAndDarkMode && (
-            <li class="border-border col-span-2 mt-1 flex items-center justify-center border-t pt-2 sm:col-span-1 sm:border-t-0 sm:pt-0">
+            <li class="border-border col-span-2 mt-1 flex items-center justify-center gap-2 border-t pt-2 sm:col-span-1 sm:mt-0 sm:border-t-0 sm:pt-0">
               <button
                 id="theme-btn"
                 class="focus-outline hover:[&>svg]:stroke-accent relative size-12 p-4 sm:size-8"
@@ -110,6 +111,18 @@ const navItems = [
                 <IconMoon class="absolute top-[50%] left-[50%] translate-[-50%] scale-100 rotate-0 transition-all dark:scale-0 dark:-rotate-90" />
                 <IconSunHigh class="absolute top-[50%] left-[50%] translate-[-50%] scale-0 rotate-90 transition-all dark:scale-100 dark:rotate-0" />
               </button>
+              <a
+                href="/settings/"
+                class:list={[
+                  "focus-outline hover:[&>svg]:stroke-accent relative inline-flex size-12 items-center justify-center p-3 transition-transform duration-200 hover:rotate-45 sm:size-8 sm:p-1",
+                  isActive("/settings/") && "[&>svg]:stroke-accent",
+                ]}
+                title="站点设置"
+                aria-label="站点设置"
+                aria-current={isActive("/settings/") ? "page" : undefined}
+              >
+                <IconSettings class="size-5" />
+              </a>
             </li>
           )
         }

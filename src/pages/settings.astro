@@ -1,0 +1,356 @@
+---
+import Layout from "@/layouts/Layout.astro";
+import Header from "@/components/Header.astro";
+import Main from "@/components/Main.astro";
+import Footer from "@/components/Footer.astro";
+import config from "@/config";
+
+const { site } = config;
+const title = "站点设置";
+
+const layerCards = [
+  {
+    key: "aurora",
+    name: "顶部极光弥散",
+    tag: "CSS · 零开销",
+    description: "页面顶部一抹柔和的 Catppuccin 色系弥散光晕，向下平滑淡出。",
+  },
+  {
+    key: "blueprint",
+    name: "工程纸点阵 + 聚光",
+    tag: "Canvas · 跟随鼠标",
+    description: "极细点阵与十字准星暗纹，鼠标移过时带柔和的主题强调色聚光。",
+  },
+  {
+    key: "contour",
+    name: "慢速拓扑等高线",
+    tag: "Canvas · 数学相图",
+    description: "极细平滑曲线缓慢流动，穿插两条强调色主等高线，鼠标靠近产生轻微扰动。",
+  },
+  {
+    key: "gol",
+    name: "极简生命游戏",
+    tag: "Canvas · 可播撒",
+    description: "低对比度康威生命游戏，慢速平滑呼吸演化，鼠标划过可悄悄播撒新生细胞。",
+  },
+] as const;
+
+const presets = [
+  { id: "aurora+gol", label: "极光 + 生命游戏" },
+  { id: "blueprint+gol", label: "点阵聚光 + 生命游戏" },
+  { id: "aurora+contour", label: "极光 + 拓扑等高线" },
+  { id: "aurora+blueprint+gol", label: "极光 + 点阵 + 生命游戏" },
+  { id: "gol", label: "仅生命游戏（默认）" },
+  { id: "none", label: "纯色极简" },
+] as const;
+---
+
+<Layout
+  title={`${title} | ${site.title}`}
+  description="自定义本站背景图层叠加与阅读偏好，所有设置仅保存在当前浏览器本地。"
+>
+  <Header />
+
+  <Main
+    pageTitle={title}
+    pageDesc="所有偏好仅保存在当前浏览器本地，修改后会立即在全站生效。"
+  >
+    <section
+      class="border-border border-b pb-8"
+      data-settings-root
+      aria-labelledby="bg-layers-heading"
+    >
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <div class="flex items-baseline gap-2">
+          <span class="text-accent" aria-hidden="true">##</span>
+          <h2 id="bg-layers-heading" class="text-xl font-semibold tracking-wide">
+            背景图层叠加
+          </h2>
+        </div>
+        <span
+          class="text-muted-foreground text-xs"
+          data-settings-summary
+          aria-live="polite"
+        >
+          当前：极简生命游戏
+        </span>
+      </div>
+      <p class="text-muted-foreground mt-2 text-sm leading-7">
+        可以自由多选叠加以下图层；同时开启多个动态图层时会自动微调透明度，避免画面过重。
+      </p>
+
+      <div class="mt-5 grid gap-3 sm:grid-cols-2">
+        {
+          layerCards.map(item => (
+            <button
+              type="button"
+              class="setting-card focus-outline border-border hover:border-accent flex flex-col items-start rounded-lg border p-4 text-start transition-colors"
+              data-setting-toggle={item.key}
+              aria-pressed="false"
+            >
+              <div class="flex w-full items-center justify-between gap-2">
+                <span class="font-medium">{item.name}</span>
+                <span class="setting-switch" aria-hidden="true">
+                  <span class="setting-knob" />
+                </span>
+              </div>
+              <span class="text-muted-foreground mt-1 text-xs">{item.tag}</span>
+              <p class="text-muted-foreground mt-2 text-sm leading-6">
+                {item.description}
+              </p>
+            </button>
+          ))
+        }
+      </div>
+
+      {/* 辅助开关：正文区让位 */}
+      <div class="mt-4">
+        <button
+          type="button"
+          class="setting-card focus-outline border-border hover:border-accent flex w-full items-center justify-between gap-4 rounded-lg border px-4 py-3 text-start transition-colors"
+          data-setting-toggle="centerFade"
+          aria-pressed="true"
+        >
+          <div>
+            <div class="text-sm font-medium">正文区让位（Center-fade）</div>
+            <p class="text-muted-foreground mt-0.5 text-xs leading-5">
+              宽屏下柔化中间阅读列背后的背景纹理，把视觉细节留给页面顶部和左右留白。
+            </p>
+          </div>
+          <span class="setting-switch shrink-0" aria-hidden="true">
+            <span class="setting-knob" />
+          </span>
+        </button>
+      </div>
+    </section>
+
+    <section class="py-8" aria-labelledby="bg-presets-heading">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <div class="flex items-baseline gap-2">
+          <span class="text-accent" aria-hidden="true">##</span>
+          <h2 id="bg-presets-heading" class="text-xl font-semibold tracking-wide">
+            推荐组合
+          </h2>
+        </div>
+        <button
+          type="button"
+          class="text-muted-foreground hover:text-accent focus-outline text-xs underline decoration-dashed underline-offset-4"
+          data-settings-reset
+        >
+          恢复默认
+        </button>
+      </div>
+      <p class="text-muted-foreground mt-2 text-sm">
+        一键切换几组调好比例的搭配，也可以在此基础上继续单独微调。
+      </p>
+
+      <div class="mt-4 flex flex-wrap gap-2">
+        {
+          presets.map(preset => (
+            <button
+              type="button"
+              class="preset-chip focus-outline border-border hover:border-accent hover:text-accent rounded-full border border-dashed px-3.5 py-1.5 text-xs transition-colors"
+              data-setting-preset={preset.id}
+            >
+              {preset.label}
+            </button>
+          ))
+        }
+      </div>
+    </section>
+  </Main>
+
+  <Footer />
+</Layout>
+
+<style>
+  .setting-card {
+    background: color-mix(in srgb, var(--background) 74%, transparent);
+    backdrop-filter: blur(2px);
+  }
+
+  .setting-card[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--background));
+  }
+
+  .setting-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 2.25rem;
+    height: 1.25rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--muted);
+    transition:
+      background-color 0.2s ease,
+      border-color 0.2s ease;
+  }
+
+  .setting-knob {
+    position: absolute;
+    left: 2px;
+    width: 0.9rem;
+    height: 0.9rem;
+    border-radius: 999px;
+    background: var(--muted-foreground);
+    transition:
+      transform 0.2s ease,
+      background-color 0.2s ease;
+  }
+
+  .setting-card[aria-pressed="true"] .setting-switch {
+    border-color: var(--accent);
+    background: var(--accent);
+  }
+
+  .setting-card[aria-pressed="true"] .setting-knob {
+    transform: translateX(1rem);
+    background: var(--accent-foreground);
+  }
+
+  .preset-chip.is-active {
+    border-style: solid;
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-foreground);
+    font-weight: 600;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .setting-switch,
+    .setting-knob,
+    .setting-card,
+    .preset-chip {
+      transition: none;
+    }
+  }
+</style>
+
+<script>
+  import {
+    DEFAULT_BG_SETTINGS,
+    loadBgSettings,
+    saveBgSettings,
+    type BgLayerKey,
+    type BgSettings,
+  } from "@/utils/bg-settings";
+
+  const LAYER_LABELS: Record<BgLayerKey, string> = {
+    aurora: "顶部极光",
+    blueprint: "点阵聚光",
+    contour: "拓扑等高线",
+    gol: "生命游戏",
+  };
+
+  let settingsCleanup: (() => void) | undefined;
+
+  function initSettingsPage() {
+    settingsCleanup?.();
+    const root = document.querySelector<HTMLElement>("[data-settings-root]");
+    if (!root) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+
+    let current: BgSettings = loadBgSettings();
+    const summaryEl = root.querySelector<HTMLElement>("[data-settings-summary]");
+    const toggleBtns = document.querySelectorAll<HTMLButtonElement>(
+      "[data-setting-toggle]"
+    );
+    const presetBtns = document.querySelectorAll<HTMLButtonElement>(
+      "[data-setting-preset]"
+    );
+
+    const activePresetKey = (s: BgSettings): string => {
+      const active = (["aurora", "blueprint", "contour", "gol"] as const).filter(
+        key => s[key]
+      );
+      return active.length > 0 ? active.join("+") : "none";
+    };
+
+    const syncUI = () => {
+      toggleBtns.forEach(btn => {
+        const key = btn.dataset.settingToggle as keyof BgSettings | undefined;
+        if (!key) return;
+        btn.setAttribute("aria-pressed", String(Boolean(current[key])));
+      });
+
+      const currentPreset = activePresetKey(current);
+      presetBtns.forEach(btn => {
+        btn.classList.toggle(
+          "is-active",
+          btn.dataset.settingPreset === currentPreset
+        );
+      });
+
+      if (summaryEl) {
+        const activeNames = (
+          ["aurora", "blueprint", "contour", "gol"] as const
+        )
+          .filter(key => current[key])
+          .map(key => LAYER_LABELS[key]);
+        summaryEl.textContent =
+          activeNames.length > 0
+            ? `当前：${activeNames.join(" + ")}`
+            : "当前：纯色极简";
+      }
+    };
+
+    const commit = (next: BgSettings) => {
+      current = next;
+      saveBgSettings(current);
+      syncUI();
+    };
+
+    toggleBtns.forEach(btn => {
+      btn.addEventListener(
+        "click",
+        () => {
+          const key = btn.dataset.settingToggle as keyof BgSettings | undefined;
+          if (!key) return;
+          commit({ ...current, [key]: !current[key] });
+        },
+        { signal }
+      );
+    });
+
+    presetBtns.forEach(btn => {
+      btn.addEventListener(
+        "click",
+        () => {
+          const id = btn.dataset.settingPreset ?? "gol";
+          const picked = id === "none" ? new Set<string>() : new Set(id.split("+"));
+          commit({
+            ...current,
+            aurora: picked.has("aurora"),
+            blueprint: picked.has("blueprint"),
+            contour: picked.has("contour"),
+            gol: picked.has("gol"),
+          });
+        },
+        { signal }
+      );
+    });
+
+    document
+      .querySelector("[data-settings-reset]")
+      ?.addEventListener(
+        "click",
+        () => commit({ ...DEFAULT_BG_SETTINGS }),
+        { signal }
+      );
+
+    syncUI();
+
+    settingsCleanup = () => {
+      controller.abort();
+      settingsCleanup = undefined;
+    };
+  }
+
+  initSettingsPage();
+  document.addEventListener("astro:page-load", initSettingsPage);
+  document.addEventListener("astro:before-swap", () => settingsCleanup?.());
+</script>
