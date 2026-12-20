@@ -120,7 +120,7 @@ const nowItems = [
                   <li>
                     <a
                       href={item.href}
-                      class="nav-pill focus-outline flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm no-underline transition-colors"
+                      class="nav-pill focus-outline flex items-center justify-between rounded px-2.5 py-1.5 text-sm no-underline transition-colors"
                     >
                       <span>{item.title}</span>
                       <span class="text-muted-foreground text-xs">
@@ -170,7 +170,7 @@ const nowItems = [
                     href={hub.href}
                     target={hub.external ? "_blank" : undefined}
                     rel={hub.external ? "noopener noreferrer" : undefined}
-                    class="nav-pill focus-outline block rounded-md px-2.5 py-2 no-underline transition-colors"
+                    class="nav-pill focus-outline block rounded px-2.5 py-2 no-underline transition-colors"
                   >
                     <span class="text-accent block text-sm font-medium">
                       {hub.title}
@@ -312,13 +312,13 @@ const nowItems = [
             </h2>
           </div>
           <dl class="grid grid-cols-2 gap-2">
-            <div class="stat-cell rounded-md p-2.5">
+            <div class="stat-cell rounded p-2.5">
               <dd class="text-accent text-lg font-bold tabular-nums">
                 {allPosts.length}
               </dd>
               <dt class="text-muted-foreground mt-0.5 text-xs">篇文章</dt>
             </div>
-            <div class="stat-cell rounded-md p-2.5">
+            <div class="stat-cell rounded p-2.5">
               <dd class="text-accent text-lg font-bold tabular-nums">
                 {githubStats ? githubStats.total : allTags.length}
               </dd>
@@ -398,7 +398,7 @@ const nowItems = [
   /* 毛玻璃卡片 */
   .glass-card {
     border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
-    border-radius: 0.75rem;
+    border-radius: 0.25rem;
     padding: 1.125rem;
     background: color-mix(in srgb, var(--background) 62%, transparent);
     backdrop-filter: blur(14px) saturate(135%);
