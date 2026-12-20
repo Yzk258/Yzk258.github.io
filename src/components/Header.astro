@@ -8,6 +8,11 @@ import { stripBase } from "@/utils/withBase";
 import { useTranslations } from "@/i18n";
 import config from "@/config";
 
+type Props = {
+  wide?: boolean;
+};
+
+const { wide: isWide = false } = Astro.props;
 const { site, features } = config;
 
 const t = useTranslations();
@@ -53,7 +58,10 @@ const navItems = [
 ---
 
 <header
-  class="app-layout flex flex-col items-center justify-between sm:flex-row"
+  class:list={[
+    isWide ? "app-layout-wide" : "app-layout",
+    "flex flex-col items-center justify-between sm:flex-row",
+  ]}
 >
   <div
     class="border-border bg-background relative flex w-full items-baseline justify-between border-b py-4 sm:items-center sm:py-6"

@@ -10,40 +10,46 @@ import Card from "@/components/Card.astro";
 import ContributionHeatmap from "@/components/ContributionHeatmap.astro";
 import { hubs } from "@/data/hubs";
 import { getSortedPosts } from "@/utils/posts";
+import { getUniqueTags } from "@/utils/tags";
+import { fetchContributionStats } from "@/utils/github-activity";
 import { useTranslations } from "@/i18n";
 import config from "@/config";
 
 const { socials } = config;
-
 const t = useTranslations();
 
-// 站内入口统一列在这里：首页索引区块与主导航（Header.astro）各有一份，
-// 增删页面时两边都要看一眼。卡片不带图标。
+const allPosts = getSortedPosts(await getCollection("posts"));
+const latestPosts = allPosts.slice(0, 3);
+const allTags = getUniqueTags(allPosts);
+const featuredTags = allTags.slice(0, 10);
+const githubStats = await fetchContributionStats(config.site.github);
+
 const siteNav = [
-  {
-    href: "/posts/",
-    title: "文章",
-    description: "学习笔记、踩过的坑和一些想法。",
-  },
-  { href: "/tags/", title: "标签", description: "按主题浏览全部文章。" },
-  { href: "/archives/", title: "归档", description: "按时间倒序浏览。" },
-  {
-    href: "/about/",
-    title: "关于我",
-    description: "身份、联系方式与这个站点的由来。",
-  },
+  { href: "/posts/", title: "文章", meta: `${allPosts.length} 篇` },
+  { href: "/tags/", title: "标签", meta: `${allTags.length} 个` },
+  { href: "/archives/", title: "归档", meta: "按时间" },
+  { href: "/about/", title: "关于我", meta: "whoami" },
+  { href: "/settings/", title: "站点设置", meta: "⚙" },
 ];
 
-// 首页只放最近几篇；全部文章在 /posts/
-const latestPosts = getSortedPosts(await getCollection("posts")).slice(0, 3);
+const nowItems = [
+  { label: "学习", text: "大模型 MoE 架构与系统底层" },
+  { label: "折腾", text: "Astro 个人站与前端交互玩具" },
+  { label: "整理", text: "课程笔记与日常排错归档" },
+];
 ---
 
 <Layout>
-  <Header />
-  <main id="main-content" data-layout="index" class="app-layout my-1">
-    <section id="hero" class="border-border border-b pt-8 pb-6">
-      <p class="text-accent mb-2 text-sm" aria-hidden="true">~ $ whoami</p>
-      <div class="my-4 flex items-center gap-4 sm:my-6 sm:gap-5">
+  <Header wide />
+  <main
+    id="main-content"
+    data-layout="index"
+    class="app-layout-wide pt-10 pb-14 sm:pt-12"
+  >
+    <!-- 顶部留白 Hero：保持首屏通透与呼吸感，多列卡片从下方展开 -->
+    <section id="hero" class="border-border mb-9 border-b pt-4 pb-9">
+      <p class="text-accent mb-3 text-sm" aria-hidden="true">~ $ whoami</p>
+      <div class="my-3 flex items-center gap-4 sm:gap-5">
         <Avatar size="sm" href={`https://github.com/${config.site.github}`} />
         <h1
           class="terminal-title inline-block text-3xl font-bold sm:text-4xl"
@@ -52,172 +58,280 @@ const latestPosts = getSortedPosts(await getCollection("posts")).slice(0, 3);
           {config.site.title}
         </h1>
       </div>
-      <p>
-        这里是 <strong>YZK</strong> 的主页 —— 学习笔记、项目记录与资料归档都放在这里，
-        日常更新也以本站为准。
+      <p class="text-muted-foreground mt-4 max-w-2xl leading-7">
+        这里是 <strong class="text-foreground">YZK</strong> 的主页 ——
+        清华大学计算机系本科生。学习笔记、项目记录与资料归档都放在这里，日常更新也以本站为准。
       </p>
-      {
-        /* 座右铭：沿用 hero 顶部 `~ $ whoami` 的「提示符 + 说明」写法。
-           `# 座右铭` 是对齐终端注释的装饰，放在 em 之外并标 aria-hidden，
-           读屏只会念座右铭本身 */
-        config.site.motto && (
-          <p class="border-accent mt-5 border-s-2 ps-3 leading-7">
-            <span class="text-muted-foreground" aria-hidden="true">
-              # {" "}
-            </span>
-            <em>
-              {config.site.mottoUrl ? (
-                <a
-                  href={config.site.mottoUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="hover:text-accent underline decoration-dashed underline-offset-4"
-                >
-                  {config.site.motto}
-                </a>
-              ) : (
-                config.site.motto
-              )}
-            </em>
-          </p>
-        )
-      }
-      {
-        socials.length > 0 && (
-          <div class="mt-4 flex max-sm:flex-col sm:items-center">
-            <div class="me-2 mb-1 whitespace-nowrap sm:mb-0">
-              {t.home.socialLinks}:
-            </div>
-            <Socials />
-          </div>
-        )
-      }
-    </section>
 
-    <section id="site-nav" class="border-border border-b pt-12 pb-6">
-      <div class="flex items-baseline gap-2">
-        <span class="text-accent" aria-hidden="true">##</span>
-        <h2 class="text-xl font-semibold tracking-wide">站内导航</h2>
+      <div
+        class="mt-5 flex flex-wrap items-center justify-between gap-4"
+      >
+        {
+          config.site.motto && (
+            <p class="border-accent border-s-2 ps-3 leading-7">
+              <span class="text-muted-foreground" aria-hidden="true">
+                #{" "}
+              </span>
+              <em>
+                {config.site.mottoUrl ? (
+                  <a
+                    href={config.site.mottoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="hover:text-accent underline decoration-dashed underline-offset-4"
+                  >
+                    {config.site.motto}
+                  </a>
+                ) : (
+                  config.site.motto
+                )}
+              </em>
+            </p>
+          )
+        }
+        {
+          socials.length > 0 && (
+            <div class="flex items-center">
+              <div class="text-muted-foreground me-2 text-sm whitespace-nowrap">
+                {t.home.socialLinks}:
+              </div>
+              <Socials />
+            </div>
+          )
+        }
       </div>
-      <p class="text-muted-foreground mt-2">本站的几块内容，按目录点进去即可。</p>
-      <nav aria-label="站内导航">
-        <ul class="mt-6 grid gap-4 sm:grid-cols-2">
-          {
-            siteNav.map(item => (
-              <li>
-                <a
-                  href={item.href}
-                  class="focus-outline border-border hover:border-accent flex h-full flex-col rounded border p-4 no-underline transition-colors"
-                >
-                  <span class="text-accent text-lg font-medium">
-                    {item.title}
-                  </span>
-                  <span class="text-muted-foreground mt-1 text-sm">
-                    {item.description}
-                  </span>
-                </a>
-              </li>
-            ))
-          }
-        </ul>
-      </nav>
     </section>
 
-    {
-      latestPosts.length > 0 && (
-        <section id="latest" class="pt-12 pb-6">
-          <div class="flex items-baseline justify-between gap-2">
-            <div class="flex items-baseline gap-2">
+    <!-- 三栏毛玻璃工作台：左栏导航/计时/外链 + 中栏核心内容流 + 右栏状态/标签/统计 -->
+    <div class="home-columns">
+      <!-- 左栏 -->
+      <aside class="home-col home-sticky" aria-label="站内导航与快捷信息">
+        <section id="site-nav" class="glass-card">
+          <div class="card-head">
+            <h2 class="card-title">
               <span class="text-accent" aria-hidden="true">##</span>
-              <h2 class="text-xl font-semibold tracking-wide">
-                {t.home.latestPosts}
-              </h2>
-            </div>
-            <a
-              href="/posts/"
-              class="text-muted-foreground hover:text-accent focus-outline text-sm no-underline"
-            >
-              {t.home.allPosts} →
-            </a>
+              <span>站内导航</span>
+            </h2>
           </div>
-          <ul class="mt-4">
-            {latestPosts.map(post => (
-              <Card {...post} variant="h3" />
-            ))}
+          <nav aria-label="站内导航">
+            <ul class="flex flex-col gap-1.5">
+              {
+                siteNav.map(item => (
+                  <li>
+                    <a
+                      href={item.href}
+                      class="nav-pill focus-outline flex items-center justify-between rounded-md px-2.5 py-1.5 text-sm no-underline transition-colors"
+                    >
+                      <span>{item.title}</span>
+                      <span class="text-muted-foreground text-xs">
+                        {item.meta}
+                      </span>
+                    </a>
+                  </li>
+                ))
+              }
+            </ul>
+          </nav>
+        </section>
+
+        {
+          config.site.birthDatetime && (
+            <section class="glass-card">
+              <div class="card-head">
+                <h2 class="card-title">
+                  <span class="text-accent" aria-hidden="true">$</span>
+                  <span>uptime</span>
+                </h2>
+                <span class="text-muted-foreground text-xs">已生存</span>
+              </div>
+              <p
+                class="text-sm leading-6 tabular-nums"
+                data-home-lived-time
+                data-birth-datetime={config.site.birthDatetime}
+              >
+                正在计算…
+              </p>
+            </section>
+          )
+        }
+
+        <section id="hubs" class="glass-card">
+          <div class="card-head">
+            <h2 class="card-title">
+              <span class="text-accent" aria-hidden="true">##</span>
+              <span>站外入口</span>
+            </h2>
+          </div>
+          <ul class="flex flex-col gap-2">
+            {
+              hubs.map(hub => (
+                <li>
+                  <a
+                    href={hub.href}
+                    target={hub.external ? "_blank" : undefined}
+                    rel={hub.external ? "noopener noreferrer" : undefined}
+                    class="nav-pill focus-outline block rounded-md px-2.5 py-2 no-underline transition-colors"
+                  >
+                    <span class="text-accent block text-sm font-medium">
+                      {hub.title}
+                      {hub.external && <span aria-hidden="true"> ↗</span>}
+                    </span>
+                    <span class="text-muted-foreground mt-0.5 block text-xs leading-5">
+                      {hub.description}
+                    </span>
+                  </a>
+                </li>
+              ))
+            }
           </ul>
         </section>
-      )
-    }
+      </aside>
 
-    <section id="hubs" class="border-border border-t pt-12 pb-6">
-      <!-- 井号是对齐终端注释的装饰，放在 h2 之外，避免进入无障碍名称 -->
-      <div class="flex items-baseline gap-2">
-        <span class="text-accent" aria-hidden="true">##</span>
-        <h2 class="text-xl font-semibold tracking-wide">站外入口</h2>
-      </div>
-      <p class="text-muted-foreground mt-2">
-        这两个通向站外：代码与本站源码在 GitHub，想交流直接发邮件。
-      </p>
-      <ul class="mt-6 grid gap-4 sm:grid-cols-2">
+      <!-- 中栏：核心阅读流 -->
+      <div class="home-col">
         {
-          hubs.map(hub => (
-            <li>
-              <a
-                href={hub.href}
-                target={hub.external ? "_blank" : undefined}
-                rel={hub.external ? "noopener noreferrer" : undefined}
-                class="focus-outline border-border hover:border-accent block h-full rounded border p-4 no-underline transition-colors"
-              >
-                <span class="text-accent text-lg font-medium">
-                  {hub.title}
-                  {hub.external && <span aria-hidden="true"> ↗</span>}
-                </span>
-                <span class="text-muted-foreground mt-1 block text-sm">
-                  {hub.description}
-                </span>
-              </a>
-            </li>
-          ))
+          latestPosts.length > 0 && (
+            <section id="latest" class="glass-card">
+              <div class="card-head">
+                <h2 class="card-title">
+                  <span class="text-accent" aria-hidden="true">##</span>
+                  <span>{t.home.latestPosts}</span>
+                </h2>
+                <a
+                  href="/posts/"
+                  class="text-muted-foreground hover:text-accent focus-outline text-xs no-underline"
+                >
+                  {t.home.allPosts} →
+                </a>
+              </div>
+              <ul class="-my-3">
+                {latestPosts.map(post => (
+                  <Card {...post} variant="h3" />
+                ))}
+              </ul>
+            </section>
+          )
         }
-      </ul>
-    </section>
 
-    <section id="playground" class="border-border border-t pt-12 pb-6">
-      <div class="flex items-baseline gap-2">
-        <span class="text-accent" aria-hidden="true">##</span>
-        <h2 class="text-xl font-semibold tracking-wide">随便看看</h2>
-      </div>
-      <p class="text-muted-foreground mt-2">
-        一盒受重力下落堆积的小球：可以拖拽抛甩，点中带标签的球会展开排序动画、数学曲线、迷你终端等小窗口。
-      </p>
-      <ApiCards />
-    </section>
+        <section id="playground" class="glass-card">
+          <div class="card-head">
+            <h2 class="card-title">
+              <span class="text-accent" aria-hidden="true">##</span>
+              <span>随便看看</span>
+            </h2>
+            <span class="text-muted-foreground text-xs">重力小球游乐场</span>
+          </div>
+          <p class="text-muted-foreground text-sm leading-6">
+            一盒受重力下落堆积的小球：可以拖拽抛甩，点中带标签的球会展开排序动画、数学曲线、迷你终端等小窗口。
+          </p>
+          <ApiCards />
+        </section>
 
-    <section id="activity" class="border-border border-t pt-12 pb-6">
-      <div class="flex items-baseline gap-2">
-        <span class="text-accent" aria-hidden="true">##</span>
-        <h2 class="text-xl font-semibold tracking-wide">
-          {t.activity.title}
-        </h2>
+        <section id="activity" class="glass-card">
+          <div class="card-head">
+            <h2 class="card-title">
+              <span class="text-accent" aria-hidden="true">##</span>
+              <span>{t.activity.title}</span>
+            </h2>
+            <a
+              href="/about/"
+              class="text-muted-foreground hover:text-accent focus-outline text-xs no-underline"
+            >
+              {t.activity.homeMore} →
+            </a>
+          </div>
+          <p class="text-muted-foreground text-sm">
+            {t.activity.homeDescription}
+          </p>
+          <ContributionHeatmap
+            username={config.site.github}
+            size="lg"
+            class="mt-4"
+          />
+          <p class="text-muted-foreground mt-2 text-xs sm:hidden">
+            {t.activity.scrollHint}
+          </p>
+        </section>
       </div>
-      <p class="text-muted-foreground mt-2">
-        {t.activity.homeDescription}
-        <a href="/about/" class="hover:text-accent focus-outline underline">
-          {t.activity.homeMore} →
-        </a>
-      </p>
-      <ContributionHeatmap
-        username={config.site.github}
-        size="lg"
-        class="mt-6"
-      />
-      {/* 窄屏放不下 53 列，热力图可以横向滑动，给一句提示 */}
-      <p class="text-muted-foreground mt-2 text-xs sm:hidden">
-        {t.activity.scrollHint}
-      </p>
-    </section>
+
+      <!-- 右栏：状态、标签、站点统计（底部自然留空给右下角 Live2D 看板娘） -->
+      <aside class="home-col home-col-right home-sticky" aria-label="近期状态与标签">
+        <section class="glass-card">
+          <div class="card-head">
+            <h2 class="card-title">
+              <span class="text-accent" aria-hidden="true">##</span>
+              <span>此刻 / Now</span>
+            </h2>
+          </div>
+          <ul class="text-muted-foreground space-y-2 text-xs leading-6">
+            {
+              nowItems.map(item => (
+                <li>
+                  <strong class="text-foreground">{item.label}</strong>：
+                  {item.text}
+                </li>
+              ))
+            }
+          </ul>
+        </section>
+
+        {
+          featuredTags.length > 0 && (
+            <section class="glass-card">
+              <div class="card-head">
+                <h2 class="card-title">
+                  <span class="text-accent" aria-hidden="true">##</span>
+                  <span>标签</span>
+                </h2>
+                <a
+                  href="/tags/"
+                  class="text-muted-foreground hover:text-accent focus-outline text-xs no-underline"
+                >
+                  全部 →
+                </a>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                {featuredTags.map(tag => (
+                  <a
+                    href={`/tags/${tag.tag}/`}
+                    class="tag-chip focus-outline rounded-full px-2.5 py-0.5 text-xs no-underline transition-colors"
+                  >
+                    #{tag.tagName}
+                  </a>
+                ))}
+              </div>
+            </section>
+          )
+        }
+
+        <section class="glass-card">
+          <div class="card-head">
+            <h2 class="card-title">
+              <span class="text-accent" aria-hidden="true">$</span>
+              <span>stat</span>
+            </h2>
+          </div>
+          <dl class="grid grid-cols-2 gap-2">
+            <div class="stat-cell rounded-md p-2.5">
+              <dd class="text-accent text-lg font-bold tabular-nums">
+                {allPosts.length}
+              </dd>
+              <dt class="text-muted-foreground mt-0.5 text-xs">篇文章</dt>
+            </div>
+            <div class="stat-cell rounded-md p-2.5">
+              <dd class="text-accent text-lg font-bold tabular-nums">
+                {githubStats ? githubStats.total : allTags.length}
+              </dd>
+              <dt class="text-muted-foreground mt-0.5 text-xs">
+                {githubStats ? "年提交" : "个标签"}
+              </dt>
+            </div>
+          </dl>
+        </section>
+      </aside>
+    </div>
   </main>
-  <Footer />
+  <Footer wide />
 </Layout>
 
 <style>
@@ -239,20 +353,175 @@ const latestPosts = getSortedPosts(await getCollection("posts")).slice(0, 3);
     }
   }
 
+  /* 三栏响应式网格 */
+  .home-columns {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr) 248px;
+    gap: 1.25rem;
+    align-items: start;
+  }
+
+  .home-col {
+    display: flex;
+    flex-direction: column;
+    gap: 1.125rem;
+    min-width: 0;
+  }
+
+  @media (min-width: 1080px) {
+    .home-sticky {
+      position: sticky;
+      top: 1.25rem;
+    }
+  }
+
+  @media (max-width: 1079px) {
+    .home-columns {
+      grid-template-columns: 240px minmax(0, 1fr);
+    }
+
+    .home-col-right {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 1rem;
+    }
+  }
+
+  @media (max-width: 760px) {
+    .home-columns,
+    .home-col-right {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* 毛玻璃卡片 */
+  .glass-card {
+    border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+    border-radius: 0.75rem;
+    padding: 1.125rem;
+    background: color-mix(in srgb, var(--background) 62%, transparent);
+    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.55),
+      0 8px 24px rgba(76, 79, 105, 0.08);
+    transition: border-color 0.2s ease;
+  }
+
+  :global([data-theme="dark"]) .glass-card {
+    background: color-mix(in srgb, var(--background) 56%, transparent);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 10px 30px rgba(0, 0, 0, 0.22);
+  }
+
+  .glass-card:hover {
+    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  }
+
+  .card-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .card-title {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+
+  .nav-pill {
+    border: 1px solid transparent;
+    background: color-mix(in srgb, var(--muted) 48%, transparent);
+  }
+
+  .nav-pill:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .tag-chip {
+    border: 1px solid var(--border);
+    color: var(--muted-foreground);
+    background: color-mix(in srgb, var(--muted) 38%, transparent);
+  }
+
+  .tag-chip:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .stat-cell {
+    background: color-mix(in srgb, var(--muted) 52%, transparent);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .terminal-title::after {
       animation: none;
+    }
+    .glass-card {
+      transition: none;
     }
   }
 </style>
 
 <script>
-  document.addEventListener("astro:page-load", () => {
+  let livedTimer: number | undefined;
+
+  const initHome = () => {
     const indexLayout = (document.querySelector("#main-content") as HTMLElement)
       ?.dataset;
     const baseRoot = import.meta.env.BASE_URL.replace(/\/?$/, "/");
     if (indexLayout?.layout) {
       sessionStorage.setItem("backUrl", baseRoot);
+    }
+
+    if (livedTimer) {
+      window.clearInterval(livedTimer);
+      livedTimer = undefined;
+    }
+
+    const element = document.querySelector<HTMLElement>("[data-home-lived-time]");
+    const birthValue = element?.dataset.birthDatetime;
+    if (!element || !birthValue) return;
+
+    const birth = new Date(birthValue);
+    if (Number.isNaN(birth.getTime()) || birth.getTime() > Date.now()) {
+      element.textContent = "出生时间配置无效";
+      return;
+    }
+
+    const render = () => {
+      let seconds = Math.floor((Date.now() - birth.getTime()) / 1000);
+      const years = Math.floor(seconds / 31_556_952);
+      seconds -= years * 31_556_952;
+      const days = Math.floor(seconds / 86_400);
+      seconds -= days * 86_400;
+      const hours = Math.floor(seconds / 3_600);
+      seconds -= hours * 3_600;
+      const minutes = Math.floor(seconds / 60);
+      seconds %= 60;
+      element.textContent = `${years} 年 ${days} 天 ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+    };
+
+    render();
+    livedTimer = window.setInterval(render, 1000);
+  };
+
+  initHome();
+  document.addEventListener("astro:page-load", initHome);
+  document.addEventListener("astro:before-swap", () => {
+    if (livedTimer) {
+      window.clearInterval(livedTimer);
+      livedTimer = undefined;
     }
   });
 </script>
