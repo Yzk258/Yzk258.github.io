@@ -11,22 +11,12 @@ import type { ModelOptions } from "oh-my-live2d";
 export const LIVE2D_MODELS: ModelOptions[] = [
   {
     name: "hk416",
-    path: "https://model.oml2d.com/HK416-1-normal/model.json",
+    path: "/live2d/HK416-1-normal/model.json",
     position: [0, 50],
     scale: 0.06,
     stageStyle: {
       width: 260,
       height: 340,
-    },
-  },
-  {
-    name: "cat-black",
-    path: "https://model.oml2d.com/cat-black/model.json",
-    position: [0, 20],
-    scale: 0.14,
-    stageStyle: {
-      width: 240,
-      height: 280,
     },
   },
 ];
