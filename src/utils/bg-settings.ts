@@ -6,6 +6,7 @@ export interface BgSettings {
   contour: boolean;
   gol: boolean;
   centerFade: boolean;
+  live2d: boolean;
 }
 
 export const BG_SETTINGS_KEY = "yzk-bg-settings-v1";
@@ -17,6 +18,7 @@ export const DEFAULT_BG_SETTINGS: BgSettings = {
   contour: false,
   gol: true,
   centerFade: true,
+  live2d: true,
 };
 
 export function loadBgSettings(): BgSettings {
@@ -43,6 +45,10 @@ export function loadBgSettings(): BgSettings {
         typeof parsed.centerFade === "boolean"
           ? parsed.centerFade
           : DEFAULT_BG_SETTINGS.centerFade,
+      live2d:
+        typeof parsed.live2d === "boolean"
+          ? parsed.live2d
+          : DEFAULT_BG_SETTINGS.live2d,
     };
   } catch {
     return { ...DEFAULT_BG_SETTINGS };

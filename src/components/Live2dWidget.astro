@@ -1,0 +1,127 @@
+<div
+  class="live2d-host fixed"
+  transition:persist="live2d-widget"
+  data-live2d-host
+></div>
+
+<script>
+  import type { Oml2dEvents, Oml2dMethods, Oml2dProperties } from "oh-my-live2d";
+  import { LIVE2D_MODELS } from "@/data/live2d-models";
+  import {
+    BG_SETTINGS_EVENT,
+    loadBgSettings,
+    type BgSettings,
+  } from "@/utils/bg-settings";
+
+  type Oml2dInstance = Oml2dProperties & Oml2dMethods & Oml2dEvents;
+
+  let instance: Oml2dInstance | null = null;
+  let loading = false;
+  let initialized = false;
+
+  const getAccentColor = () =>
+    getComputedStyle(document.documentElement)
+      .getPropertyValue("--accent")
+      .trim() || "#f38ba8";
+
+  const ensureLoaded = async (host: HTMLElement) => {
+    if (instance || loading) return;
+    loading = true;
+    try {
+      const { loadOml2d } = await import("oh-my-live2d");
+      instance = loadOml2d({
+        parentElement: host,
+        dockedPosition: "right",
+        mobileDisplay: false,
+        sayHello: false,
+        primaryColor: getAccentColor(),
+        models: LIVE2D_MODELS,
+        tips: {
+          idleTips: {
+            wordTheDay: false,
+            duration: 4500,
+            interval: 16000,
+            message: [
+              "We must know, we will know.",
+              "写累了就去首页的重力小球里甩两下吧。",
+              "右上角小齿轮可以叠加背景图层，也可以随时让我休息。",
+              "今天也在认真写代码和做笔记呢。",
+            ],
+          },
+          welcomeTips: {
+            duration: 4500,
+            message: {
+              morning: "早安，今天也要保持好奇心。",
+              noon: "中午好，记得好好吃顿饭。",
+              afternoon: "下午好，来杯咖啡继续推进度吧。",
+              dusk: "傍晚好，今天的进度怎么样啦？",
+              night: "晚上好，欢迎来到 YZK 的个人站。",
+              lateNight: "夜深了，写完这段就早点休息吧。",
+              weeHours: "已经凌晨啦，注意保护头发和视力。",
+            },
+          },
+          copyTips: {
+            message: ["复制成功，欢迎引用与交流。"],
+          },
+        },
+        statusBar: {
+          restMessage: "休息中 · 点击唤醒",
+          loadSuccessMessage: "看板娘已就位",
+          loadFailMessage: "模型加载失败，可稍后重试",
+        },
+      });
+    } finally {
+      loading = false;
+    }
+  };
+
+  const applyLive2dSetting = async (enabled: boolean) => {
+    const host = document.querySelector<HTMLElement>("[data-live2d-host]");
+    if (!host) return;
+
+    if (enabled) {
+      host.style.display = "";
+      if (!instance) {
+        await ensureLoaded(host);
+      } else {
+        await instance.stageSlideIn();
+      }
+    } else {
+      if (instance) {
+        await instance.stageSlideOut();
+      }
+      host.style.display = "none";
+    }
+  };
+
+  const setupLive2d = () => {
+    if (initialized) return;
+    initialized = true;
+
+    const current = loadBgSettings();
+    void applyLive2dSetting(current.live2d);
+
+    document.addEventListener(BG_SETTINGS_EVENT, (event) => {
+      const detail = (event as CustomEvent<BgSettings>).detail;
+      const enabled = detail ? detail.live2d : loadBgSettings().live2d;
+      void applyLive2dSetting(enabled);
+    });
+  };
+
+  setupLive2d();
+  document.addEventListener("astro:page-load", setupLive2d);
+</script>
+
+<style>
+  .live2d-host {
+    inset: 0;
+    z-index: 30;
+    pointer-events: none;
+  }
+
+  .live2d-host :global(#oml2d-stage),
+  .live2d-host :global(#oml2d-statusBar),
+  .live2d-host :global(#oml2d-menus) {
+    pointer-events: auto;
+  }
+</style>

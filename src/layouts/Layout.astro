@@ -4,6 +4,7 @@ import { resolveDefaultOgImagePath } from "@/utils/resolveDefaultOgImagePath";
 import { getAssetPath } from "@/utils/withBase";
 import config from "@/config";
 import GridBackground from "@/components/GridBackground.astro";
+import Live2dWidget from "@/components/Live2dWidget.astro";
 import "@/styles/global.css";
 
 type Props = {
@@ -100,6 +101,7 @@ const socialImageURL = new URL(ogImage, Astro.site ?? Astro.url);
     class="relative bg-background font-app text-foreground selection:bg-accent/75 selection:text-accent-foreground flex min-h-svh flex-col"
   >
     <GridBackground />
+    <Live2dWidget />
     <slot />
     <script>
       import "@/scripts/theme";

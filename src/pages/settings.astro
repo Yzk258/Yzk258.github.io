@@ -124,7 +124,7 @@ const presets = [
       </div>
     </section>
 
-    <section class="py-8" aria-labelledby="bg-presets-heading">
+    <section class="border-border border-b py-8" aria-labelledby="bg-presets-heading">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="flex items-baseline gap-2">
           <span class="text-accent" aria-hidden="true">##</span>
@@ -156,6 +156,37 @@ const presets = [
             </button>
           ))
         }
+      </div>
+    </section>
+
+    <section class="py-8" aria-labelledby="live2d-heading">
+      <div class="flex items-baseline gap-2">
+        <span class="text-accent" aria-hidden="true">##</span>
+        <h2 id="live2d-heading" class="text-xl font-semibold tracking-wide">
+          看板娘（Live2D）
+        </h2>
+      </div>
+      <p class="text-muted-foreground mt-2 text-sm leading-7">
+        由 oh-my-live2d 驱动，桌面端默认停靠在右下角，移动端自动隐藏。关闭后刷新页面将不会加载相关脚本。
+      </p>
+
+      <div class="mt-4">
+        <button
+          type="button"
+          class="setting-card focus-outline border-border hover:border-accent flex w-full items-center justify-between gap-4 rounded-lg border px-4 py-3 text-start transition-colors"
+          data-setting-toggle="live2d"
+          aria-pressed="true"
+        >
+          <div>
+            <div class="text-sm font-medium">启用右下角 Live2D 看板娘</div>
+            <p class="text-muted-foreground mt-0.5 text-xs leading-5">
+              悬停可展开切换角色与休息菜单；后续可在仓库 <code class="text-foreground">src/data/live2d-models.ts</code> 中替换自定义模型。
+            </p>
+          </div>
+          <span class="setting-switch shrink-0" aria-hidden="true">
+            <span class="setting-knob" />
+          </span>
+        </button>
       </div>
     </section>
   </Main>
