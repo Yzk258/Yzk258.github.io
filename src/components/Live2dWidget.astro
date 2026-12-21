@@ -18,6 +18,44 @@
   let instance: Oml2dInstance | null = null;
   let loading = false;
   let initialized = false;
+  let savedStyleEl: HTMLStyleElement | null = null;
+  let savedIconSvg: SVGSVGElement | null = null;
+
+  const captureInjectedAssets = () => {
+    const styleEl = document.getElementById("oml2d-global-style");
+    if (styleEl instanceof HTMLStyleElement) {
+      savedStyleEl = styleEl;
+    }
+    const iconSvg = Array.from(document.body.children).find(
+      (el): el is SVGSVGElement =>
+        el.tagName.toLowerCase() === "svg" &&
+        el.getAttribute("aria-hidden") === "true" &&
+        Boolean(el.querySelector('symbol[id^="icon-"]'))
+    );
+    if (iconSvg) {
+      iconSvg.setAttribute("data-oml2d-icons", "true");
+      savedIconSvg = iconSvg;
+    }
+  };
+
+  const restoreInjectedAssets = () => {
+    if (savedStyleEl) {
+      const existing = document.getElementById("oml2d-global-style");
+      if (existing && existing !== savedStyleEl) {
+        existing.replaceWith(savedStyleEl);
+      } else if (!existing) {
+        document.head.appendChild(savedStyleEl);
+      }
+    }
+    if (savedIconSvg) {
+      const existingIcon = document.body.querySelector('[data-oml2d-icons="true"]');
+      if (existingIcon && existingIcon !== savedIconSvg) {
+        existingIcon.replaceWith(savedIconSvg);
+      } else if (!savedIconSvg.isConnected) {
+        document.body.prepend(savedIconSvg);
+      }
+    }
+  };
 
   const getAccentColor = () =>
     getComputedStyle(document.documentElement)
@@ -43,7 +81,7 @@
             interval: 16000,
             message: [
               "We must know, we will know.",
-              "写累了就去首页的重力小球里甩两下吧。",
+              "写累了就休息一会儿，顺手翻翻最新笔记吧。",
               "右上角小齿轮可以叠加背景图层，也可以随时让我休息。",
               "今天也在认真写代码和做笔记呢。",
             ],
@@ -70,6 +108,7 @@
           loadFailMessage: "模型加载失败，可稍后重试",
         },
       });
+      captureInjectedAssets();
     } finally {
       loading = false;
     }
@@ -106,10 +145,31 @@
       const enabled = detail ? detail.live2d : loadBgSettings().live2d;
       void applyLive2dSetting(enabled);
     });
+    document.addEventListener("astro:before-swap", (event) => {
+      captureInjectedAssets();
+      const newDoc = (event as unknown as { newDocument?: Document }).newDocument;
+      if (!newDoc) return;
+
+      // 切页前先将 oh-my-live2d 注入到 <head> 的样式表带入新文档，防止过渡期间闪烁或样式丢失
+      if (savedStyleEl && !newDoc.getElementById("oml2d-global-style")) {
+        newDoc.head.appendChild(savedStyleEl.cloneNode(true));
+      }
+      // 同步保留 iconfont SVG 符号表，避免悬停菜单图标消失
+      if (savedIconSvg) {
+        newDoc.body.prepend(savedIconSvg.cloneNode(true));
+      }
+    });
+
+    document.addEventListener("astro:after-swap", () => {
+      restoreInjectedAssets();
+    });
   };
 
   setupLive2d();
-  document.addEventListener("astro:page-load", setupLive2d);
+  document.addEventListener("astro:page-load", () => {
+    restoreInjectedAssets();
+    setupLive2d();
+  });
 </script>
 
 <style>

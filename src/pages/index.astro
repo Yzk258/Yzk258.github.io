@@ -5,7 +5,6 @@ import Header from "@/components/Header.astro";
 import Footer from "@/components/Footer.astro";
 import Socials from "@/components/Socials.astro";
 import Avatar from "@/components/Avatar.astro";
-import ApiCards from "@/components/ApiCards.astro";
 import Card from "@/components/Card.astro";
 import ContributionHeatmap from "@/components/ContributionHeatmap.astro";
 import { hubs } from "@/data/hubs";
@@ -19,7 +18,7 @@ const { socials } = config;
 const t = useTranslations();
 
 const allPosts = getSortedPosts(await getCollection("posts"));
-const latestPosts = allPosts.slice(0, 3);
+const latestPosts = allPosts.slice(0, 6);
 const allTags = getUniqueTags(allPosts);
 const featuredTags = allTags.slice(0, 10);
 const githubStats = await fetchContributionStats(config.site.github);
@@ -213,20 +212,6 @@ const nowItems = [
             </section>
           )
         }
-
-        <section id="playground" class="glass-card">
-          <div class="card-head">
-            <h2 class="card-title">
-              <span class="text-accent" aria-hidden="true">##</span>
-              <span>随便看看</span>
-            </h2>
-            <span class="text-muted-foreground text-xs">重力小球游乐场</span>
-          </div>
-          <p class="text-muted-foreground text-sm leading-6">
-            一盒受重力下落堆积的小球：可以拖拽抛甩，点中带标签的球会展开排序动画、数学曲线、迷你终端等小窗口。
-          </p>
-          <ApiCards />
-        </section>
 
         <section id="activity" class="glass-card">
           <div class="card-head">
