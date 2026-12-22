@@ -1,7 +1,21 @@
 ---
 import { useTranslations } from "@/i18n";
 
+type Props = {
+  term?: string;
+  title?: string;
+  hint?: string;
+  class?: string;
+};
+
 const t = useTranslations();
+
+const {
+  term: customTerm,
+  title = t.comments.title,
+  hint = t.comments.hint,
+  class: className = "mt-12",
+} = Astro.props;
 
 /*
  * discussion 的标识（term）。
@@ -14,14 +28,16 @@ const t = useTranslations();
  *
  * 自己算还能让「本地预览 / 线上」两种路径落到同一个 discussion 上：
  * 线上是 /posts/site-setup/，本地预览是 /posts/site-setup.html。
+ * 首页路径 `/` 清理后为空串，因此兜底为 "home"。
  *
  * 注意：改了这里的规则会让已有评论「找不到」（discussion 标题变了），
  * 所以定下来后别轻易动。
  */
-const term = Astro.url.pathname
+const computedTerm = Astro.url.pathname
   .replace(/^\/+/, "")
   .replace(/\/+$/, "")
   .replace(/\.\w+$/, "");
+const term = customTerm ?? (computedTerm || "home");
 
 /*
  * 自定义主题的文件名（见 public/giscus/）。
@@ -49,17 +65,17 @@ const themeFiles = {
 -->
 <section
   id="comments"
-  class="giscus mt-12"
+  class:list={["giscus", className]}
   aria-labelledby="comments-heading"
 >
   <div class="flex items-baseline gap-2">
     <span class="text-accent" aria-hidden="true">##</span>
     <h2 id="comments-heading" class="text-xl font-semibold tracking-wide">
-      {t.comments.title}
+      {title}
     </h2>
   </div>
 
-  <p class="text-muted-foreground mt-2 text-sm">{t.comments.hint}</p>
+  <p class="text-muted-foreground mt-2 text-sm">{hint}</p>
 
   <div
     id="giscus-container"
@@ -82,41 +98,22 @@ const themeFiles = {
 </section>
 
 <script>
-  /*
-   * giscus 加载器。
-   *
-   * 几个刻意的选择：
-   *
-   * 1. 等容器进入视口才注入 script。评论区在页面最底部，
-   *    多数读者不会滚到底；不延迟的话每个人都要为它下载并
-   *    加载一个 iframe。
-   *
-   * 2. 主题由站点状态决定，而不是用官方的 preferred_color_scheme。
-   *    后者只认系统偏好，读者手动点过深浅色切换按钮后，
-   *    评论区会和站点不一致。
-   *
-   * 3. giscus 只在首次加载时读取 data-theme，之后换主题必须重设
-   *    「iframe 的 URL」（不是 data 属性），否则不生效。
-   *    重设 URL 会重新加载 iframe —— 这是它目前唯一的换主题方式。
-   */
-  // 容器是 giscus 定位用的：它找页面里最后一个 .giscus 元素插 iframe。
-  // <section> 上带了这个类，报错时也退回按类查找。
-  const container =
-    document.getElementById("giscus-container") ??
-    document.querySelector<HTMLElement>(".giscus");
+  let cleanupComments: (() => void) | undefined;
 
-  if (container) {
-    /*
-     * 主题是本站自己的 CSS 文件地址。
-     *
-     * 必须是绝对地址：giscus 会把这个值放进 iframe 里的
-     * <link href>，而 iframe 的源是 giscus.app —— 相对的
-     * /giscus/theme-latte.css 会被解析成 giscus.app/giscus/... 从而 404。
-     *
-     * origin 取运行时的 location.origin 而不是构建时的 Astro.site：
-     * 后者会把地址写死成线上域名，本地预览时那个文件还不存在。
-     * 用 location.origin 则线上、本地、将来换域名三种情况都对。
-     */
+  const initComments = () => {
+    cleanupComments?.();
+    cleanupComments = undefined;
+
+    // 容器是 giscus 定位用的：它找页面里最后一个 .giscus 元素插 iframe。
+    const container =
+      document.getElementById("giscus-container") ??
+      document.querySelector<HTMLElement>(".giscus");
+
+    if (!container) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+
     const themeUrl = (file: string) =>
       new URL(`/giscus/${file}`, window.location.origin).href;
 
@@ -127,19 +124,15 @@ const themeFiles = {
 
     /** 注入 giscus 客户端；它会在 .giscus 容器内创建 iframe */
     const injectClient = () => {
+      // 移除上一页残留的 giscus 脚本，避免跨页跳转后状态串扰
+      document
+        .querySelectorAll('script[src="https://giscus.app/client.js"]')
+        .forEach(el => el.remove());
+
       const script = document.createElement("script");
-      /*
-       * 语言必须通过 data-lang 传。
-       *
-       * 客户端里是 `const q = b.lang ? \`/${b.lang}\` : ""`，
-       * 拼进 `/zh-CN/widget?...`。虽然从 /zh-CN/client.js 加载也能跑，
-       * 但那只影响脚本本身，iframe 依然会加载 /widget（英文界面）——
-       * 实测确认过，所以这里保留 data-lang。
-       */
       script.src = "https://giscus.app/client.js";
       script.async = true;
       script.crossOrigin = "anonymous";
-      // 客户端从 data-* 读配置；theme 在这里给它首屏用的值
       script.dataset.repo = container.dataset.giscusRepo;
       script.dataset.repoId = container.dataset.giscusRepoId;
       script.dataset.category = container.dataset.giscusCategory;
@@ -155,15 +148,6 @@ const themeFiles = {
       document.head.appendChild(script);
     };
 
-    /**
-     * 换主题：客户端只认首次的 data-theme，之后要直接改 iframe 的地址，
-     * 把地址里的 theme 参数换掉。改地址会重载 iframe —— 这是它目前
-     * 唯一支持的换主题方式。
-     *
-     * 注意 iframe 是在 document 里找，不是只在容器里：
-     * giscus 的插入逻辑是找 `.giscus` 容器的兄弟位置，在我们的结构下
-     * 它会挂到 document.head 下，用容器去查是找不到的。
-     */
     const applyTheme = (theme: string) => {
       const frame = document.querySelector<HTMLIFrameElement>(
         "iframe.giscus-frame"
@@ -182,44 +166,31 @@ const themeFiles = {
       injectClient();
     };
 
-    // 进入视口前 300px 就开始加载，滚到底时评论区已经就绪
+    let io: IntersectionObserver | undefined;
     if ("IntersectionObserver" in window) {
-      const observer = new IntersectionObserver(
+      io = new IntersectionObserver(
         entries => {
           for (const entry of entries) {
             if (!entry.isIntersecting) continue;
             ensureLoaded();
-            observer.disconnect();
+            io?.disconnect();
           }
         },
         { rootMargin: "300px" }
       );
-      observer.observe(container);
+      io.observe(container);
     } else {
       ensureLoaded();
     }
 
-    // 站点主题变化时同步评论区（含手动点击与系统偏好变化）。
-    // 不判断是否已加载 —— 没加载时 applyTheme 会因为找不到 iframe 直接返回。
-    document.addEventListener("theme-change", () => {
-      applyTheme(currentTheme());
-    });
+    document.addEventListener(
+      "theme-change",
+      () => {
+        applyTheme(currentTheme());
+      },
+      { signal }
+    );
 
-    // 首次注入用的 theme 取自站点当前状态，个别情况下客户端可能
-    // 先于主题脚本执行、拿到旧值，这里再纠一次。
-    document.addEventListener("astro:page-load", () => {
-      applyTheme(currentTheme());
-    });
-
-    /*
-     * 给 giscus 创建的 iframe 补两件事：
-     * - 中文的可访问名称（它硬编码英文 "Comments"，读屏会念出来）
-     * - 与站点一致的边框和背景，避免它在正文里显得突兀
-     *
-     * 注意这里只改 iframe「元素本身」的样式。iframe 内部是跨域隔离的
-     * （实测 contentDocument 为 null），内部样式只能靠 giscus 官方的
-     * data-theme 机制 —— 也就是上面那两个主题文件。
-     */
     const decorateIframe = () => {
       const frame = document.querySelector<HTMLIFrameElement>(
         "iframe.giscus-frame"
@@ -238,23 +209,30 @@ const themeFiles = {
         frame.style.width = "100%";
       }
 
-      /*
-       * 高度兜底：giscus 加载后会用 postMessage 回传内容高度，
-       * 但在那之前 iframe 高度是 0，会把页面撑出一段空白跳变。
-       * 这里只给一个「初始」最小值，一旦 giscus 给过高度就不再干预，
-       * 否则会把它的真实高度压回 180px。
-       */
       if (!frame.style.height && frame.dataset.heightFallback !== "done") {
         frame.dataset.heightFallback = "done";
         frame.style.minHeight = "180px";
       }
     };
 
-    // giscus 是异步插入 iframe 的，用 MutationObserver 盯住 DOM 变化
-    new MutationObserver(decorateIframe).observe(document.documentElement, {
+    const mo = new MutationObserver(decorateIframe);
+    mo.observe(document.documentElement, {
       childList: true,
       subtree: true,
     });
     decorateIframe();
-  }
+
+    cleanupComments = () => {
+      controller.abort();
+      io?.disconnect();
+      mo.disconnect();
+    };
+  };
+
+  initComments();
+  document.addEventListener("astro:page-load", initComments);
+  document.addEventListener("astro:before-swap", () => {
+    cleanupComments?.();
+    cleanupComments = undefined;
+  });
 </script>

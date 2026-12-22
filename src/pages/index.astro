@@ -6,6 +6,7 @@ import Footer from "@/components/Footer.astro";
 import Socials from "@/components/Socials.astro";
 import Avatar from "@/components/Avatar.astro";
 import Card from "@/components/Card.astro";
+import Comments from "@/components/Comments.astro";
 import ContributionHeatmap from "@/components/ContributionHeatmap.astro";
 import { hubs } from "@/data/hubs";
 import { getSortedPosts } from "@/utils/posts";
@@ -238,6 +239,14 @@ const nowItems = [
             {t.activity.scrollHint}
           </p>
         </section>
+
+        <div class="glass-card">
+          <Comments
+            term="home"
+            title="留言板"
+            class="mt-0"
+          />
+        </div>
       </div>
 
       <!-- 右栏：状态、标签、站点统计（底部自然留空给右下角 Live2D 看板娘） -->
