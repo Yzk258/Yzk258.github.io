@@ -153,6 +153,9 @@ const themeFiles = {
         "iframe.giscus-frame"
       );
       if (!frame?.src) return;
+      const isDark =
+        document.documentElement.getAttribute("data-theme") === "dark";
+      frame.style.colorScheme = isDark ? "dark" : "light";
       const url = new URL(frame.src);
       if (url.searchParams.get("theme") === theme) return;
       url.searchParams.set("theme", theme);
@@ -202,9 +205,13 @@ const themeFiles = {
         frame.setAttribute("title", title);
       }
 
+      const isDark =
+        document.documentElement.getAttribute("data-theme") === "dark";
+      frame.style.colorScheme = isDark ? "dark" : "light";
+
       if (frame.dataset.styled !== "true") {
         frame.dataset.styled = "true";
-        frame.style.colorScheme = "normal";
+        frame.style.background = "transparent";
         frame.style.border = "none";
         frame.style.width = "100%";
       }

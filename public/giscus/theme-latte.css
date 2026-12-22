@@ -15,6 +15,15 @@
  * 字体文件（跨域），所以字体栈退到系统等宽字体。详见文件末尾说明。
  */
 
+:root {
+  color-scheme: light;
+}
+
+html,
+body {
+  background-color: transparent !important;
+}
+
 main {
   /* ---- 代码高亮（GitHub 语法着色变量）---- */
   --color-prettylights-syntax-comment: #8c8fa1;

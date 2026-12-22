@@ -10,6 +10,15 @@
  * （与 theme.css 里 --accent-foreground: #1e1e2e 保持一致）。
  */
 
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background-color: transparent !important;
+}
+
 main {
   /* ---- 代码高亮 ---- */
   --color-prettylights-syntax-comment: #7f849c;
